@@ -14,8 +14,10 @@
   let activityTickHandle = null;
 
   const uiPrefs = {
-    showAllActivities: false
+    showAllActivities: false,
+    showPaused: false
   };
+  let actionToastTimer = null;
 
   const els = {
     navButtons:    document.querySelectorAll(".nav-btn"),
@@ -27,6 +29,7 @@
     heroRing:      document.getElementById("hero-ring"),
     heroCount:     document.getElementById("hero-count"),
     activityList:  document.getElementById("activity-list"),
+    pausedWrap:    document.getElementById("paused-wrap"),
     emptyState:    document.getElementById("empty-state"),
     addBtn:        document.getElementById("add-activity-btn"),
     emptyAddBtn:   document.getElementById("empty-add-btn"),
@@ -161,6 +164,21 @@
 
     const activeId = state.activeActivity ? state.activeActivity.activityId : null;
 
+    /* Activities exist, but none are scheduled/active today
+       (e.g. all paused, or selected-days only). */
+    if (!list.length) {
+      const pausedCount = state.activities.filter(function (a) { return a.paused; }).length;
+      els.activityList.innerHTML =
+        '<div class="activity-empty-today">' +
+        '  <strong>No activities scheduled today</strong>' +
+        (pausedCount
+          ? 'You have ' + pausedCount + ' paused ' + (pausedCount === 1 ? "activity" : "activities") +
+            '. Resume them below, or tap + to add a new one.'
+          : 'Tap + to add a new activity.') +
+        '</div>';
+      return;
+    }
+
     list.forEach(function (activity) {
       const card = Activities.renderCard(state, activity);
       if (activity.id === activeId) card.classList.add("is-active");
@@ -177,16 +195,7 @@
         const action = btn.dataset.action;
 
         if (action === "edit") {
-          ActivityModal.open(state, activity, function () {
-            state = Storage.loadState();
-            const a = Activities.getById(state, activity.id);
-            if (a) {
-              Storage.snapshotActivity(state, a);
-              Storage.saveState(state);
-            }
-            syncActivityReminder(state, a);
-            refresh();
-          });
+          openEditActivity(activity);
           return;
         }
 
@@ -243,6 +252,134 @@
 
       els.activityList.appendChild(card);
     });
+  }
+
+  /* ---------- Edit (shared by Today cards and Paused list) ---------- */
+  function openEditActivity(activity) {
+    const wasPaused = !!activity.paused;
+    ActivityModal.open(state, activity, function () {
+      state = Storage.loadState();
+      const a = Activities.getById(state, activity.id);
+      if (a) {
+        Storage.snapshotActivity(state, a);
+        Storage.saveState(state);
+      }
+      syncActivityReminder(state, a);
+      if (a && a.paused && !wasPaused) onActivityPaused(a);
+      if (a && !a.paused && wasPaused) showActionToast((a.icon || "") + " " + a.name + " resumed");
+      refresh();
+    });
+  }
+
+  /* Pausing an activity whose timer is running: save the elapsed time
+     first, otherwise the timer would keep running invisibly. */
+  function onActivityPaused(a) {
+    if (state.activeActivity && state.activeActivity.activityId === a.id) {
+      Activities.finishActivityTimer(Storage.loadState(), "add");
+      state = Storage.loadState();
+    }
+    showActionToast((a.icon || "") + " " + a.name + " paused", "Undo", function () {
+      resumeActivity(a.id);
+    });
+  }
+
+  function resumeActivity(id) {
+    const s = Storage.loadState();
+    const a = Activities.getById(s, id);
+    if (!a) return;
+    Activities.pauseActivity(s, id, false);
+    state = Storage.loadState();
+    refresh();
+    showActionToast((a.icon || "") + " " + a.name + " resumed");
+  }
+
+  /* ---------- Paused activities ---------- */
+  function escapeHtml(str) {
+    return String(str == null ? "" : str).replace(/[&<>"']/g, function (c) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
+    });
+  }
+
+  function renderPaused() {
+    const wrap = els.pausedWrap;
+    if (!wrap) return;
+    const paused = (state.activities || []).filter(function (a) { return a.paused; });
+    if (!paused.length) {
+      wrap.hidden = true;
+      wrap.innerHTML = "";
+      uiPrefs.showPaused = false;
+      return;
+    }
+    const open = uiPrefs.showPaused;
+    wrap.hidden = false;
+    wrap.innerHTML = [
+      '<button class="paused-toggle' + (open ? " open" : "") + '" data-paused-toggle aria-expanded="' + open + '">',
+      '  <span class="paused-toggle-icon">⏸</span>',
+      '  <span class="paused-toggle-label">Paused activities</span>',
+      '  <span class="paused-count">' + paused.length + '</span>',
+      '  <svg class="paused-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none"',
+      '       stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">',
+      '    <polyline points="6 9 12 15 18 9"/>',
+      '  </svg>',
+      '</button>',
+      '<div class="paused-list"' + (open ? "" : " hidden") + '>',
+      paused.map(function (a) {
+        return [
+          '<div class="paused-item">',
+          '  <div class="paused-icon">' + escapeHtml(a.icon) + '</div>',
+          '  <div class="paused-meta">',
+          '    <div class="paused-name">' + escapeHtml(a.name) + '</div>',
+          '    <div class="paused-target">' + escapeHtml(Activities.targetLabel(a)) + '</div>',
+          '  </div>',
+          '  <button class="icon-btn paused-edit" data-paused-edit="' + escapeHtml(a.id) + '" aria-label="Edit ' + escapeHtml(a.name) + '">⋯</button>',
+          '  <button class="btn btn-primary paused-resume" data-paused-resume="' + escapeHtml(a.id) + '">▶ Resume</button>',
+          '</div>'
+        ].join("");
+      }).join(""),
+      '</div>'
+    ].join("");
+  }
+
+  if (els.pausedWrap) {
+    els.pausedWrap.addEventListener("click", function (e) {
+      if (e.target.closest("[data-paused-toggle]")) {
+        uiPrefs.showPaused = !uiPrefs.showPaused;
+        renderPaused();
+        return;
+      }
+      const resumeBtn = e.target.closest("[data-paused-resume]");
+      if (resumeBtn) { resumeActivity(resumeBtn.dataset.pausedResume); return; }
+      const editBtn = e.target.closest("[data-paused-edit]");
+      if (editBtn) {
+        const a = Activities.getById(state, editBtn.dataset.pausedEdit);
+        if (a) openEditActivity(a);
+      }
+    });
+  }
+
+  /* ---------- Action toast (message + optional Undo) ---------- */
+  function showActionToast(message, actionLabel, onAction) {
+    let host = document.getElementById("action-toast");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "action-toast";
+      host.className = "action-toast";
+      host.setAttribute("role", "status");
+      host.setAttribute("aria-live", "polite");
+      document.body.appendChild(host);
+    }
+    host.innerHTML = '<span class="action-toast-msg"></span>' +
+      (actionLabel ? '<button class="action-toast-btn"></button>' : "");
+    host.querySelector(".action-toast-msg").textContent = message;
+    const hide = function () { host.classList.remove("show"); };
+    if (actionLabel) {
+      const b = host.querySelector(".action-toast-btn");
+      b.textContent = actionLabel;
+      b.addEventListener("click", function () { hide(); onAction && onAction(); });
+    }
+    requestAnimationFrame(function () { host.classList.add("show"); });
+    clearTimeout(actionToastTimer);
+    actionToastTimer = setTimeout(hide, actionLabel ? 6000 : 2600);
   }
 
   if (els.sectionToggle) {
@@ -330,6 +467,11 @@
     renderAppHeader();
     renderHeader();
     renderActivities();
+    renderPaused();
+    if (typeof Tips !== "undefined") {
+      Tips.render();
+      Tips.refresh(false);   /* re-downloads only if the cache is >3h old */
+    }
     renderFasting();
     if (typeof Calendar !== "undefined") Calendar.refresh();
     if (typeof Progress !== "undefined") Progress.refresh();
@@ -462,6 +604,11 @@
     }
 
     initCalendarCollapse();
+
+    if (typeof Tips !== "undefined") {
+      try { Tips.init(document.getElementById("tips-card")); }
+      catch (e) { console.error("[app] Tips.init failed:", e); }
+    }
 
     refresh();
     switchTab("today");

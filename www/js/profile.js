@@ -28,6 +28,7 @@ const Profile = (() => {
       renderAppearanceGroup(settings),
       renderReminderGroup(settings),
       renderNativeGroup(settings),
+      renderTipsGroup(settings),
       renderFastingRemindersGroup(settings),
       renderActivityRemindersGroup(state),
       renderDataGroup(),
@@ -271,6 +272,45 @@ const Profile = (() => {
         '<p class="setting-note">Reminders are scheduled as Android system notifications, so they ',
         'still arrive when the app is closed. If they arrive late, set Battery for Rutin Harian ',
         'to <strong>Unrestricted</strong> in Android settings.</p>'
+      ].join("")
+    });
+  }
+
+  /* =========================================================
+     Tips Today (Google Sheet source)
+     ========================================================= */
+  function renderTipsGroup(settings) {
+    const url = settings.tipsSheetUrl || "";
+    const st = typeof Tips !== "undefined" ? Tips.status() : { text: "", ok: true };
+    return group({
+      id: "tips",
+      icon: "💡",
+      title: "Tips Today",
+      summary: url ? "Google Sheet connected" : "Built-in tips",
+      body: [
+        '<label class="field">',
+        '  <span>Google Sheet link</span>',
+        '  <input id="tips-url" type="url" inputmode="url" autocomplete="off" spellcheck="false"',
+        '         placeholder="https://docs.google.com/spreadsheets/d/…" value="' + escapeAttr(url) + '">',
+        '</label>',
+        '<div class="native-status ' + (st.ok ? "ok" : "warn") + '">',
+        '  <span class="native-status-dot"></span><span>' + escapeHtml(st.text) + '</span>',
+        '</div>',
+        '<div class="data-actions">',
+        '  <button class="btn btn-primary" data-tips-act="save">💾 Save link</button>',
+        '  <button class="btn btn-ghost" data-tips-act="refresh">🔄 Refresh tips</button>',
+        (url ? '  <button class="btn btn-ghost full" data-tips-act="clear">Use built-in tips</button>' : ''),
+        '</div>',
+        '<details class="setting-help">',
+        '  <summary>How to set up the Google Sheet</summary>',
+        '  <ol>',
+        '    <li>Row 1 headers: <strong>Date</strong>, <strong>Icon</strong>, <strong>Title</strong>, <strong>Tip</strong>.</li>',
+        '    <li>Leave <strong>Date</strong> empty for tips that rotate daily. Put a date (2026-10-06) to show a tip on that day only.</li>',
+        '    <li>Click <strong>Share</strong> → General access: <strong>Anyone with the link</strong> → Viewer.</li>',
+        '    <li>Copy the link, paste it above, then tap <strong>Save link</strong>.</li>',
+        '  </ol>',
+        '  <p>Edits in the sheet appear in the app within 3 hours, or immediately with <strong>Refresh tips</strong>.</p>',
+        '</details>'
       ].join("")
     });
   }
@@ -535,6 +575,40 @@ const Profile = (() => {
         if (typeof Reminders !== "undefined") {
           Reminders.upsertForActivity(s, activityId, { time: input.value });
         }
+      });
+    });
+
+    /* Tips Today actions */
+    root.querySelectorAll("[data-tips-act]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (typeof Tips === "undefined") return;
+        const act = btn.dataset.tipsAct;
+        const s = Storage.loadState();
+        s.settings = s.settings || {};
+
+        if (act === "save" || act === "clear") {
+          const input = document.getElementById("tips-url");
+          const value = act === "clear" ? "" : (input ? input.value.trim() : "");
+          if (value && !Tips.toCsvUrl(value)) {
+            alert("That doesn't look like a Google Sheet link.\nIt should start with https://docs.google.com/spreadsheets/");
+            return;
+          }
+          s.settings.tipsSheetUrl = value;
+          Storage.saveState(s);
+        }
+
+        btn.disabled = true;
+        const original = btn.textContent;
+        btn.textContent = "Loading…";
+        Tips.refresh(true).then(function (res) {
+          btn.disabled = false;
+          btn.textContent = original;
+          if (typeof Backup !== "undefined" && Backup.toast) {
+            if (res.ok && res.source === "sheet") Backup.toast(res.count + " tips loaded");
+            else if (res.ok) Backup.toast("Using built-in tips");
+          }
+          render();
+        });
       });
     });
 
