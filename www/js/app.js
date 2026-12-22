@@ -19,7 +19,8 @@
   }
 
   const uiPrefs = {
-    month: firstOfMonth()   /* month shown in the Month view */
+    month: firstOfMonth(),  /* month shown in the Month view */
+    showOff: false          /* activities not scheduled today */
   };
 
   const els = {
@@ -150,23 +151,51 @@
 
     if (Habits.ensureTones(state)) Storage.saveState(state);
 
-    /* Paused activities go last, where they can be switched back on */
-    const list = state.activities.filter(function (a) { return !a.paused; })
-      .concat(state.activities.filter(function (a) { return a.paused; }));
+    /* Today's activities first, the ones with nothing to do today behind a
+       button, paused ones last, where they can be switched back on */
+    const now = new Date();
+    const today = [], off = [], paused = [];
+    state.activities.forEach(function (a) {
+      if (a.paused) { paused.push(a); return; }
+      const info = Habits.dayInfo(state, a, now);
+      (info.scheduled || info.value > 0 || info.running ? today : off).push(a);
+    });
+    const card = function (a) { return Habits.renderCard(state, a, view, uiPrefs.month); };
 
     /* Add every card before measuring any, or the page shrinks and loses its scroll position */
-    const cards = list.map(function (activity) {
-      return activity.paused
-        ? Habits.renderPausedCard(state, activity)
-        : Habits.renderCard(state, activity, view, uiPrefs.month);
-    });
-    els.activityList.append.apply(els.activityList, cards);
-    cards.forEach(Habits.mount);
+    const items = today.map(card);
+    if (!today.length && off.length) {
+      const p = document.createElement("p");
+      p.className = "off-note";
+      p.textContent = "Nothing scheduled today.";
+      items.push(p);
+    }
+    if (off.length) {
+      items.push(offToggle(off.length));
+      if (uiPrefs.showOff) items.push.apply(items, off.map(card));
+    }
+    items.push.apply(items, paused.map(function (a) { return Habits.renderPausedCard(state, a); }));
+    els.activityList.append.apply(els.activityList, items);
+    els.activityList.querySelectorAll(".habit").forEach(Habits.mount);
 
     if (focusKey) {
       const again = els.activityList.querySelector('[data-fk="' + CSS.escape(focusKey) + '"]');
       if (again) again.focus({ preventScroll: true });
     }
+  }
+
+  function offToggle(count) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "off-toggle";
+    btn.dataset.fk = "off-toggle";
+    btn.setAttribute("aria-expanded", String(uiPrefs.showOff));
+    btn.textContent = (uiPrefs.showOff ? "Hide " : "Show ") + count + " not scheduled today";
+    btn.addEventListener("click", function () {
+      uiPrefs.showOff = !uiPrefs.showOff;
+      renderActivities();
+    });
+    return btn;
   }
 
   function renderMonthNav(visible) {
@@ -208,8 +237,7 @@
     const activity = Activities.getById(state, card.dataset.id);
     if (!activity) { refresh(); return; }
 
-    if (btn.dataset.day) tapDay(activity, btn.dataset.day);
-    else if (btn.dataset.action === "reactivate") {
+    if (btn.dataset.day) tapDay(activity, btn.dataset.day);    else if (btn.dataset.action === "reactivate") {
       resumeActivity(activity.id);
     }
     else if (btn.dataset.action === "menu") openActivityMenu(activity);
@@ -246,7 +274,9 @@
       return;
     }
     if (info.isToday && !Activities.getProgress(state, activity).done) {
-      runAction(activity.id, activity.autoTimer ? "start" : "add");
+      /* A goal split into times fills its ring by one time per tap */
+      runAction(activity.id, activity.autoTimer ? "start"
+        : Activities.getSteps(activity).count > 1 ? "step" : "add");
       return;
     }
     openDayEditor(activity, date);

@@ -68,7 +68,7 @@ const ActivityModal = (() => {
 
           <div class="field-row">
             <label class="field">
-              <span>Target</span>
+              <span data-target-label>Target</span>
               <input name="targetValue" type="number" min="1" value="30">
             </label>
             <label class="field">
@@ -81,6 +81,12 @@ const ActivityModal = (() => {
               </select>
             </label>
           </div>
+
+          <label class="field" data-sessions hidden>
+            <span>How many times</span>
+            <input name="sessions" type="number" inputmode="numeric" min="1" max="12" step="1" value="1">
+            <small class="field-hint" data-sessions-hint></small>
+          </label>
 
           <div class="field field--inline" data-auto-timer hidden>
             <span id="auto-timer-label">Timer: start when I tap today</span>
@@ -187,8 +193,11 @@ const ActivityModal = (() => {
       root.querySelector("[data-days]").hidden          = scheduleSel.value !== "selectedDays";
       root.querySelector("[data-reminder-time]").hidden = !remChk.checked;
       root.querySelector("[data-auto-timer]").hidden    = !canTime();
+      updateSessions();
     }
 
+    form.addEventListener("input", updateSessions);
+    form.addEventListener("change", updateSessions);
     trackingSel.addEventListener("change", updateConditionals);
     unitSel    .addEventListener("change", updateConditionals);
     scheduleSel.addEventListener("change", updateConditionals);
@@ -235,6 +244,24 @@ const ActivityModal = (() => {
       ["minutes", "hours"].includes(form.targetUnit.value);
   }
 
+  function readSessions() {
+    if (form.trackingType.value !== "duration") return 1;
+    return Math.min(12, Math.max(1, Math.round(Number(form.sessions.value)) || 1));
+  }
+
+  /* Duration only: the target is one session, repeated this many times */
+  function updateSessions() {
+    const isDuration = form.trackingType.value === "duration";
+    const n = readSessions();
+    const unit = form.targetUnit.value === "custom"
+      ? form.customUnit.value.trim() || "units" : form.targetUnit.value;
+    form.querySelector("[data-sessions]").hidden = !isDuration;
+    form.querySelector("[data-target-label]").textContent = isDuration && n > 1 ? "Target each time" : "Target";
+    form.querySelector("[data-sessions-hint]").textContent = n > 1
+      ? "Complete after " + n + " times of " + (Number(form.targetValue.value) || 1) + " " + unit
+      : "Set 2 or more to split the goal into separate times";
+  }
+
   function defaultActivity() {
     return {
       name: "", icon: "⭐", trackingType: "duration",
@@ -248,7 +275,9 @@ const ActivityModal = (() => {
     form.name.value         = a.name;
     form.icon.value         = a.icon;
     form.trackingType.value = a.trackingType;
-    form.targetValue.value  = a.targetValue;
+    const sessions = a.trackingType === "duration" ? a.sessions || 1 : 1;
+    form.sessions.value     = sessions;
+    form.targetValue.value  = a.targetValue / sessions;
     form.targetUnit.value   = a.targetUnit;
     form.customUnit.value   = a.customUnit || "";
     form.targetPeriod.value = a.targetPeriod;
@@ -266,6 +295,7 @@ const ActivityModal = (() => {
     form.querySelector("[data-reminder-time]").hidden = !a.reminder.enabled;
     form.autoTimer.checked = !!a.autoTimer;
     form.querySelector("[data-auto-timer]").hidden    = !canTime();
+    updateSessions();
   }
 
   function readForm() {
@@ -276,7 +306,8 @@ const ActivityModal = (() => {
       name:         form.name.value.trim(),
       icon:         form.icon.value || "⭐",
       trackingType: form.trackingType.value,
-      targetValue:  Number(form.targetValue.value) || 1,
+      targetValue:  (Number(form.targetValue.value) || 1) * readSessions(),
+      sessions:     readSessions(),
       targetUnit:   form.targetUnit.value,
       customUnit:   form.customUnit.value.trim(),
       autoTimer:    canTime() && form.autoTimer.checked,

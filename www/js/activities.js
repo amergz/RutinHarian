@@ -55,6 +55,8 @@ const Activities = (() => {
       targetValue:  Number(data.targetValue) || 1,
       targetUnit:   data.targetUnit || "minutes",
       customUnit:   data.customUnit || "",
+      /* targetValue is the total; a duration can be split into equal sessions */
+      sessions:     Math.max(1, Math.round(Number(data.sessions)) || 1),
       autoTimer:    !!data.autoTimer,
       targetPeriod: data.targetPeriod || "day",
       schedule:     data.schedule || "everyday",
@@ -112,6 +114,18 @@ const Activities = (() => {
     return activity.targetUnit;
   }
 
+  /* How many separate times make up the target, and how much each one is worth */
+  function getSteps(activity) {
+    const total = activity.targetValue || 1;
+    const count = activity.trackingType === "counter" ? total
+      : activity.trackingType === "duration" ? activity.sessions || 1 : 1;
+    return { count, per: total / count };
+  }
+  /* Whole times done; the epsilon absorbs decimals such as 0.33 hours */
+  function stepsDone(activity, value) {
+    return Math.floor(value / getSteps(activity).per + 1e-6);
+  }
+
   function targetLabel(activity) {
     const unit = unitLabel(activity);
     return `${activity.targetValue} ${unit} / ${activity.targetPeriod}`;
@@ -152,9 +166,16 @@ const Activities = (() => {
     state.activeActivity = null;
 
     if (mode === "add") {
-      addActivityProgress(state, activity.id, activity.targetUnit === "hours"
+      let amount = activity.targetUnit === "hours"
         ? Math.round(elapsedMinutes / 60 * 100) / 100
-        : elapsedMinutes);
+        : elapsedMinutes;
+      /* One run of the timer fills one session at most, never part of the next */
+      const { count, per } = getSteps(activity);
+      if (activity.trackingType === "duration" && count > 1) {
+        const current = Storage.getProgressValue(state, activity);
+        amount = Math.min(amount, (stepsDone(activity, current) + 1) * per - current);
+      }
+      addActivityProgress(state, activity.id, amount);
     }
     Storage.saveState(state);
     return { activity, elapsedMs, elapsedMinutes, mode };
@@ -199,6 +220,10 @@ const Activities = (() => {
         ? (activity.targetUnit === "hours" ? 1 : 5)
         : 1;
       addActivityProgress(state, activity.id, step);
+    } else if (action === "step") {
+      const current = Storage.getProgressValue(state, activity);
+      addActivityProgress(state, activity.id,
+        (stepsDone(activity, current) + 1) * getSteps(activity).per - current);
     } else if (action === "start") {
       /* Only one timer runs at a time: save the other one's minutes first */
       if (state.activeActivity) finishActivityTimer(state, "add");
@@ -223,7 +248,7 @@ const Activities = (() => {
     createActivity, updateActivity, deleteActivity, pauseActivity,
     getById, addActivityProgress, getProgress,
     isScheduledForDate, getActivitiesForDate,
-    targetLabel, unitLabel, renderActiveBlock, handleAction,
+    targetLabel, unitLabel, getSteps, stepsDone, renderActiveBlock, handleAction,
     startActivityTimer, getActiveActivity, finishActivityTimer, cancelActivityTimer,
     formatHMS, normalize
   };

@@ -10,8 +10,7 @@ const Habits = (() => {
   const TONES       = ["teal", "coral", "green", "amber", "violet", "rose"];
   const DAY_NAMES   = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const WEEK_PAGES  = 3;
-  const GRID_MONTHS = 6;
-  const PERIOD_NAME = { day: "Daily", week: "Weekly", month: "Monthly", year: "Yearly" };
+  const GRID_MONTHS = 6;  const PERIOD_NAME = { day: "Daily", week: "Weekly", month: "Monthly", year: "Yearly" };
   const PERIOD_NOW  = { day: "", week: " this week", month: " this month", year: " this year" };
 
   /* Week page each card was left on, so a re-render does not jump back */
@@ -129,9 +128,11 @@ const Habits = (() => {
       return a.targetPeriod === "day" ? "Due today" : "Due" + PERIOD_NOW[a.targetPeriod];
     }
     /* The target only: how far along it is shows in the ring */
+    const split = a.trackingType === "duration" && a.sessions > 1;
+    const value = split ? p.target / a.sessions : p.target;
     const unit = Activities.unitLabel(a);
-    const one  = p.target === 1 && ["minutes", "hours", "times"].includes(unit);
-    return p.target + " " + (one ? unit.slice(0, -1) : unit);
+    const one  = value === 1 && ["minutes", "hours", "times"].includes(unit);
+    return value + " " + (one ? unit.slice(0, -1) : unit) + (split ? " × " + a.sessions : "");
   }
 
   function dayLabel(a, info) {
@@ -154,7 +155,9 @@ const Habits = (() => {
   function todayMark(a, info) {
     if (info.running || info.done || info.timed) return "";
     if (a.trackingType === "checklist") return CHECK;
-    const text = info.value > 0 ? String(Math.round(info.value * 10) / 10) : "+";
+    const amount = a.trackingType === "duration" && a.sessions > 1
+      ? Activities.stepsDone(a, info.value) : Math.round(info.value * 10) / 10;
+    const text = amount > 0 ? String(amount) : "+";
     return '<text class="ring-text" x="18" y="18" dy=".35em" text-anchor="middle">' + text + '</text>';
   }
 
@@ -197,7 +200,9 @@ const Habits = (() => {
       const monday = addDays(thisMonday, -7 * back);
       const cells = DAY_NAMES.map((name, i) => {
         const info = dayInfo(state, a, addDays(monday, i));
-        const mark = info.isFuture ? '<span class="ring"></span>' : ringSvg(info);
+        /* No circle on days that have nothing to do */
+        const empty = info.isFuture || (!info.scheduled && !info.value && !info.isToday);
+        const mark = empty ?'<span class="ring"></span>' : ringSvg(info);
         return dayCell(a, info, "week-day", mark + '<span class="week-name">' + name + '</span>', p === current);
       }).join("");
       const title = back === 0 ? "This week" : back === 1 ? "Last week" : back + " weeks ago";
