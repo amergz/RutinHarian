@@ -447,7 +447,7 @@ const Native = (() => {
   }
   const TAP_SELECTOR = ".btn, .nav-btn, .fab-add, .todo-check, .period-btn, .plan-btn, " +
     ".theme-option, .font-option, .hour-option, .cal-cell, .cal-week-chip, .icon-pick, " +
-    ".day-pick, .option-item, .switch, .fc-end-btn, .fc-options-btn, [data-action]";
+    ".habit button, .view-btn, .day-pick, .option-item, .switch, .fc-end-btn, .fc-options-btn, [data-action]";
   let lastHapticAt = 0;
   function wireHaptics() {
     document.addEventListener("click", (e) => {

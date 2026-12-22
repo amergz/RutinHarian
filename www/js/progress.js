@@ -842,8 +842,8 @@ const Progress = (() => {
     svg.innerHTML = `
       <defs>
         <linearGradient id="trendBarGradient" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%"   stop-color="#4dd4ac"/>
-          <stop offset="100%" stop-color="#6e8bff"/>
+          <stop offset="0%"   style="stop-color:var(--accent)"/>
+          <stop offset="100%" style="stop-color:var(--accent);stop-opacity:.55"/>
         </linearGradient>
       </defs>
       <line class="trend-baseline"
@@ -971,4 +971,4 @@ const Progress = (() => {
   return { init, refresh };
 })();
 
-window.Progress = Progress;  /* expose for window.Progress checks in other modules */
+window.Progress = Progress;  /* native.js and others check window.Progress */

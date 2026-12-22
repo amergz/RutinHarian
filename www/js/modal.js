@@ -82,6 +82,14 @@ const ActivityModal = (() => {
             </label>
           </div>
 
+          <div class="field field--inline" data-auto-timer hidden>
+            <span id="auto-timer-label">Timer: start when I tap today</span>
+            <label class="switch">
+              <input name="autoTimer" type="checkbox" aria-labelledby="auto-timer-label">
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </label>
+          </div>
+
           <label class="field" data-custom-unit hidden>
             <span>Custom unit</span>
             <input name="customUnit" type="text" placeholder="e.g. glasses">
@@ -178,6 +186,7 @@ const ActivityModal = (() => {
       root.querySelector("[data-custom-unit]").hidden   = unitSel.value !== "custom";
       root.querySelector("[data-days]").hidden          = scheduleSel.value !== "selectedDays";
       root.querySelector("[data-reminder-time]").hidden = !remChk.checked;
+      root.querySelector("[data-auto-timer]").hidden    = !canTime();
     }
 
     trackingSel.addEventListener("change", updateConditionals);
@@ -220,6 +229,12 @@ const ActivityModal = (() => {
     });
   }
 
+  /* A timer only makes sense when the goal is measured in time */
+  function canTime() {
+    return form.trackingType.value === "duration" &&
+      ["minutes", "hours"].includes(form.targetUnit.value);
+  }
+
   function defaultActivity() {
     return {
       name: "", icon: "⭐", trackingType: "duration",
@@ -249,6 +264,8 @@ const ActivityModal = (() => {
     form.querySelector("[data-custom-unit]").hidden   = a.targetUnit !== "custom";
     form.querySelector("[data-days]").hidden          = a.schedule !== "selectedDays";
     form.querySelector("[data-reminder-time]").hidden = !a.reminder.enabled;
+    form.autoTimer.checked = !!a.autoTimer;
+    form.querySelector("[data-auto-timer]").hidden    = !canTime();
   }
 
   function readForm() {
@@ -262,6 +279,7 @@ const ActivityModal = (() => {
       targetValue:  Number(form.targetValue.value) || 1,
       targetUnit:   form.targetUnit.value,
       customUnit:   form.customUnit.value.trim(),
+      autoTimer:    canTime() && form.autoTimer.checked,
       targetPeriod: form.targetPeriod.value,
       schedule:     form.schedule.value,
       days,
@@ -275,4 +293,4 @@ const ActivityModal = (() => {
   return { open, close };
 })();
 
-window.ActivityModal = ActivityModal;  /* expose for window.ActivityModal checks in other modules */
+window.ActivityModal = ActivityModal;  /* native.js and others check window.ActivityModal */

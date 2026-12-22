@@ -173,7 +173,7 @@ const Backup = (() => {
       host.style.cssText = `
         position: fixed; left: 50%; bottom: 88px;
         transform: translateX(-50%) translateY(20px);
-        background: rgba(20,26,38,.96);
+        background: var(--bg-2);
         color: var(--text);
         padding: 10px 16px;
         border-radius: 999px;
@@ -219,4 +219,4 @@ const Backup = (() => {
   };
 })();
 
-window.Backup = Backup;  /* expose for window.Backup checks in other modules */
+window.Backup = Backup;  /* native.js and others check window.Backup */

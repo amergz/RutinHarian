@@ -123,7 +123,9 @@ function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return structuredClone(DEFAULT_STATE);
-    return migrate(JSON.parse(raw));
+    const state = migrate(JSON.parse(raw));
+    state.streak = computeStreak(state);
+    return state;
   } catch (e) {
     console.error("[storage] load failed:", e);
     return structuredClone(DEFAULT_STATE);
@@ -390,6 +392,57 @@ function getFastingSessionsStartingOn(state, dateKey) {
     const startKey = todayKey(new Date(s.startTs));
     return startKey === dateKey && s.date !== dateKey;
   });
+}
+
+/* =========================================================
+   Streak: days in a row with every scheduled daily goal done.
+   Derived from dailyLog on each load, so editing a past day
+   corrects it. Rest days neither add to a streak nor break it,
+   and today only counts once it is finished.
+   ========================================================= */
+function wasPaused(activity, key) {
+  if ((activity.pauses || []).some(p => key >= p.from && key < p.to)) return true;
+  return !!activity.paused && (!activity.pausedSince || key >= activity.pausedSince);
+}
+
+/* true = all done, false = missed something, null = nothing was due */
+function dayCompleted(state, date) {
+  const key = todayKey(date);
+  const log = state.dailyLog[key] || {};
+  let due = 0;
+  for (const a of state.activities) {
+    if (a.targetPeriod !== "day") continue;
+    if (a.schedule === "selectedDays" && !(a.days || []).includes(date.getDay())) continue;
+    const value = log[a.id];
+    if (!value && (wasPaused(a, key) || key < todayKey(new Date(a.createdAt || 0)))) continue;
+    const snap = key === todayKey() ? null : getActivitySnapshot(state, a.id, key);
+    if ((value || 0) < ((snap || a).targetValue || 1)) return false;
+    due++;
+  }
+  return due ? true : null;
+}
+
+function computeStreak(state) {
+  const out = { current: 0, best: 0, lastCompletedDate: null };
+  const first = Object.keys(state.dailyLog).sort()[0];
+  if (!first) return out;
+
+  const today = todayKey();
+  const [y, m, d] = first.split("-").map(Number);
+  for (let i = 0; ; i++) {
+    const date = new Date(y, m - 1, d + i);
+    const key = todayKey(date);
+    if (!(key <= today)) break;
+    const done = dayCompleted(state, date);
+    if (done) {
+      out.current++;
+      out.best = Math.max(out.best, out.current);
+      out.lastCompletedDate = key;
+    } else if (done === false && key !== today) {
+      out.current = 0;
+    }
+  }
+  return out;
 }
 
 /* =========================================================

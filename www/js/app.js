@@ -13,11 +13,14 @@
   let achvQueue = [];
   let activityTickHandle = null;
 
+  function firstOfMonth() {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  }
+
   const uiPrefs = {
-    showAllActivities: false,
-    showPaused: false
+    month: firstOfMonth()   /* month shown in the Month view */
   };
-  let actionToastTimer = null;
 
   const els = {
     navButtons:    document.querySelectorAll(".nav-btn"),
@@ -26,14 +29,14 @@
     todayDate:     document.getElementById("today-date"),
     dailyProgress: document.getElementById("daily-progress"),
     streakValue:   document.getElementById("streak-value"),
-    heroRing:      document.getElementById("hero-ring"),
-    heroCount:     document.getElementById("hero-count"),
     activityList:  document.getElementById("activity-list"),
-    pausedWrap:    document.getElementById("paused-wrap"),
     emptyState:    document.getElementById("empty-state"),
     addBtn:        document.getElementById("add-activity-btn"),
     emptyAddBtn:   document.getElementById("empty-add-btn"),
-    sectionToggle: document.querySelector("[data-toggle-activities]"),
+    dailyBar:      document.getElementById("daily-bar"),
+    viewButtons:   document.querySelectorAll(".view-btn"),
+    monthNav:      document.getElementById("month-nav"),
+    monthNavLabel: document.getElementById("month-nav-label"),
     fastingIdle:   document.getElementById("fasting-idle"),
     fastingActive: document.getElementById("fasting-active"),
     fastingHistory:document.getElementById("fasting-history"),
@@ -78,6 +81,8 @@
       p.classList.toggle("active", p.id === "tab-" + name);
     });
 
+    /* Other tabs save on their own, so reload before showing Today again */
+    if (name === "today") refresh();
     if (name === "progress" && typeof Progress !== "undefined") {
       Progress.refresh();
     }
@@ -88,7 +93,7 @@
       Profile.refresh();
     }
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    document.body.scrollTo({ top: 0 });   /* body is the scroller, not the window */
   }
   els.navButtons.forEach(function (b) {
     b.addEventListener("click", function () { switchTab(b.dataset.tab); });
@@ -119,143 +124,208 @@
     const dayGoals = Activities.getActivitiesForDate(state, now)
       .filter(function (a) { return a.targetPeriod === "day"; });
     let sum = 0;
-    let doneCount = 0;
-    dayGoals.forEach(function (a) {
-      const p = Activities.getProgress(state, a, now);
-      sum += p.percent;
-      if (p.done) doneCount++;
-    });
+    dayGoals.forEach(function (a) { sum += Activities.getProgress(state, a, now).percent; });
     const overall = dayGoals.length ? Math.round(sum / dayGoals.length) : 0;
     if (els.dailyProgress) els.dailyProgress.textContent = overall + "%";
-    if (els.heroRing) {
-      els.heroRing.style.setProperty("--p", Math.min(100, Math.max(0, overall)));
-      els.heroRing.classList.toggle("complete", dayGoals.length > 0 && overall >= 100);
-      els.heroRing.setAttribute("aria-label", "Daily progress " + overall + "%");
-    }
-    if (els.heroCount) {
-      els.heroCount.textContent = dayGoals.length
-        ? doneCount + " of " + dayGoals.length + " daily goals done"
-        : "No daily goals today";
-    }
+    if (els.dailyBar)      els.dailyBar.style.width = overall + "%";
     if (els.streakValue)   els.streakValue.textContent = "🔥 " + (state.streak.current || 0) + " Day Streak";
   }
 
   /* ---------- Activities ---------- */
   function renderActivities() {
-    const list = Activities.getActivitiesForDate(state, new Date());
+    const view = Habits.getView();
+    const focusKey = document.activeElement && document.activeElement.dataset
+      ? document.activeElement.dataset.fk : null;
+
+    els.viewButtons.forEach(function (b) {
+      b.setAttribute("aria-pressed", b.dataset.view === view ? "true" : "false");
+    });
     els.activityList.innerHTML = "";
 
-    if (!state.activities.length) {
-      els.emptyState.hidden = false;
-      els.activityList.hidden = true;
+    const none = !state.activities.length;
+    els.emptyState.hidden = !none;
+    els.activityList.hidden = none;
+    renderMonthNav(view === "month" && !none);
+    if (none) return;
+
+    if (Habits.ensureTones(state)) Storage.saveState(state);
+
+    /* Paused activities go last, where they can be switched back on */
+    const list = state.activities.filter(function (a) { return !a.paused; })
+      .concat(state.activities.filter(function (a) { return a.paused; }));
+
+    /* Add every card before measuring any, or the page shrinks and loses its scroll position */
+    const cards = list.map(function (activity) {
+      return activity.paused
+        ? Habits.renderPausedCard(state, activity)
+        : Habits.renderCard(state, activity, view, uiPrefs.month);
+    });
+    els.activityList.append.apply(els.activityList, cards);
+    cards.forEach(Habits.mount);
+
+    if (focusKey) {
+      const again = els.activityList.querySelector('[data-fk="' + CSS.escape(focusKey) + '"]');
+      if (again) again.focus({ preventScroll: true });
+    }
+  }
+
+  function renderMonthNav(visible) {
+    els.monthNav.hidden = !visible;
+    if (!visible) return;
+    const now = new Date();
+    els.monthNavLabel.textContent = uiPrefs.month.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+    els.monthNav.querySelector('[data-month="1"]').disabled =
+      uiPrefs.month.getFullYear() === now.getFullYear() && uiPrefs.month.getMonth() === now.getMonth();
+  }
+
+  els.viewButtons.forEach(function (b) {
+    b.addEventListener("click", function () {
+      Habits.setView(b.dataset.view);
+      uiPrefs.month = firstOfMonth();
+      renderActivities();
+    });
+  });
+
+  els.monthNav.addEventListener("click", function (e) {
+    const btn = e.target.closest("[data-month]");
+    if (!btn) return;
+    const m = uiPrefs.month;
+    uiPrefs.month = new Date(m.getFullYear(), m.getMonth() + Number(btn.dataset.month), 1);
+    renderActivities();
+  });
+
+  els.activityList.addEventListener("click", function (e) {
+    const btn = e.target.closest("button");
+    const card = e.target.closest(".habit");
+    if (!btn || !card) return;
+
+    if (btn.dataset.week) {
+      Habits.goToWeek(card, Number(btn.dataset.week), true);
       return;
     }
-    els.emptyState.hidden = true;
-    els.activityList.hidden = false;
 
-    const compact = !uiPrefs.showAllActivities;
-    els.activityList.classList.toggle("compact", compact);
+    state = Storage.loadState();
+    const activity = Activities.getById(state, card.dataset.id);
+    if (!activity) { refresh(); return; }
 
-    if (els.sectionToggle) {
-      const labelEl = els.sectionToggle.querySelector(".toggle-label");
-      if (labelEl) labelEl.textContent = compact ? "Show all" : "Show less";
-      els.sectionToggle.classList.toggle("open", !compact);
+    if (btn.dataset.day) tapDay(activity, btn.dataset.day);
+    else if (btn.dataset.action === "reactivate") {
+      resumeActivity(activity.id);
     }
+    else if (btn.dataset.action === "menu") openActivityMenu(activity);
+    else if (btn.dataset.action === "active-options") openSessionMenu(activity);
+    else if (btn.dataset.action === "active-finish") {
+      Activities.finishActivityTimer(state, "add");
+      refresh();
+    }
+  });
 
-    const activeId = state.activeActivity ? state.activeActivity.activityId : null;
+  function runAction(id, action) {
+    state = Storage.loadState();
+    const activity = Activities.getById(state, id);
+    if (activity) Activities.handleAction(state, activity, action);
+    refresh();
+  }
 
-    /* Activities exist, but none are scheduled/active today
-       (e.g. all paused, or selected-days only). */
-    if (!list.length) {
-      const pausedCount = state.activities.filter(function (a) { return a.paused; }).length;
-      els.activityList.innerHTML =
-        '<div class="activity-empty-today">' +
-        '  <strong>No activities scheduled today</strong>' +
-        (pausedCount
-          ? 'You have ' + pausedCount + ' paused ' + (pausedCount === 1 ? "activity" : "activities") +
-            '. Resume them below, or tap + to add a new one.'
-          : 'Tap + to add a new activity.') +
-        '</div>';
+  /* Today: one tap adds a step. Finished or earlier days open the editor,
+     so a stray tap never wipes a recorded amount. */
+  function tapDay(activity, key) {
+    const p = key.split("-").map(Number);
+    const date = new Date(p[0], p[1] - 1, p[2]);
+    const info = Habits.dayInfo(state, activity, date);
+
+    if (activity.trackingType === "checklist") {
+      if (info.isToday) { runAction(activity.id, "toggle"); return; }
+      Habits.setDayValue(state, activity, date, info.done ? 0 : info.target);
+      refresh();
       return;
     }
+    if (info.running) {
+      Activities.finishActivityTimer(state, "add");
+      refresh();
+      return;
+    }
+    if (info.isToday && !Activities.getProgress(state, activity).done) {
+      runAction(activity.id, activity.autoTimer ? "start" : "add");
+      return;
+    }
+    openDayEditor(activity, date);
+  }
 
-    list.forEach(function (activity) {
-      const card = Activities.renderCard(state, activity);
-      if (activity.id === activeId) card.classList.add("is-active");
+  function openDayEditor(activity, date) {
+    const info = Habits.dayInfo(state, activity, date);
+    const isDay = activity.targetPeriod === "day";
+    const value = isDay ? info.value : Storage.getProgressValue(state, activity, date);
+    const unit = Habits.escapeHtml(Activities.unitLabel(activity));
 
-      card.addEventListener("click", function (e) {
-        const btn = e.target.closest("[data-action]");
-        if (!btn) {
-          if (compact && activity.id !== activeId) {
-            uiPrefs.showAllActivities = true;
-            renderActivities();
+    function save(v) {
+      state = Storage.loadState();
+      const a = Activities.getById(state, activity.id);
+      if (a) {
+        if (info.isToday) {
+          Activities.addActivityProgress(state, a.id, v - Storage.getProgressValue(state, a, date), date);
+        } else {
+          Habits.setDayValue(state, a, date, Math.max(0, Math.min(info.target, v)));
+        }
+      }
+      refresh();
+    }
+
+    Sheet.open({
+      title: Habits.escapeHtml(activity.name),
+      body: [
+        '<p class="confirm-text">' + (isDay ? Habits.longDate(date) : "Total this " + activity.targetPeriod) + '</p>',
+        '<label class="field"><span>Progress (' + unit + '), target ' + info.target + '</span>',
+        '  <input id="day-value" type="number" inputmode="decimal" min="0" max="' + info.target +
+          '" step="any" value="' + value + '">',
+        '</label>',
+        '<p class="setup-error" id="day-error" role="alert" hidden>Enter a number, 0 or more.</p>'
+      ].join(""),
+      actions: [
+        value >= info.target
+          ? { label: "Clear", kind: "ghost", onClick: function () { save(0); } }
+          : { label: "Mark done", kind: "ghost", onClick: function () { save(info.target); } },
+        { label: "Save", kind: "primary", onClick: function () {
+          const input = document.getElementById("day-value");
+          const v = input.value === "" ? NaN : Number(input.value);
+          if (isNaN(v) || v < 0) {
+            document.getElementById("day-error").hidden = false;
+            input.focus();
+            return false;
           }
-          return;
-        }
-        const action = btn.dataset.action;
-
-        if (action === "edit") {
-          openEditActivity(activity);
-          return;
-        }
-
-        if (action === "active-options") {
-          Sheet.openOptions({
-            title: "Session Options",
-            items: [
-              { icon: "✏️", label: "Edit Activity", onClick: function () {
-                  ActivityModal.open(state, activity, function () {
-                    state = Storage.loadState(); refresh();
-                  });
-                }},
-              { icon: "⚙️", label: "Adjust Session", onClick: function () {
-                  Sheet.open({
-                    title: "Adjust Session",
-                    body: '<p class="confirm-text">The current session will continue running. Finish to add the elapsed time to progress.</p>',
-                    actions: [{ label: "Close", kind: "ghost" }]
-                  });
-                }},
-              { icon: "🗑️", label: "Cancel Session", kind: "danger", onClick: function () {
-                  Sheet.confirm({
-                    title: "Cancel session?",
-                    message: "This will discard the running timer without recording progress.",
-                    confirmLabel: "Cancel Session",
-                    cancelLabel: "Keep",
-                    confirmKind: "danger",
-                    onConfirm: function () {
-                      const s = Storage.loadState();
-                      Activities.cancelActivityTimer(s);
-                      state = Storage.loadState();
-                      refresh();
-                    }
-                  });
-                }}
-            ]
-          });
-          return;
-        }
-
-        if (action === "active-finish") {
-          const s = Storage.loadState();
-          Activities.finishActivityTimer(s, "add");
-          state = Storage.loadState();
-          checkAchievements();
-          refresh();
-          return;
-        }
-
-        Activities.handleAction(state, activity, action);
-        state = Storage.loadState();
-        checkAchievements();
-        refresh();
-      });
-
-      els.activityList.appendChild(card);
+          save(v);
+        }}
+      ]
     });
   }
 
-  /* ---------- Edit (shared by Today cards and Paused list) ---------- */
-  function openEditActivity(activity) {
+  function openActivityMenu(activity) {
+    const done = Activities.getProgress(state, activity).done;
+    const running = state.activeActivity && state.activeActivity.activityId === activity.id;
+    const items = [];
+
+    if (activity.trackingType === "checklist") {
+      items.push({ icon: "✓", label: done ? "Mark as not done" : "Mark complete",
+        onClick: function () { runAction(activity.id, "toggle"); } });
+    } else {
+      if (!done) {
+        const step = activity.trackingType === "duration" && activity.targetUnit !== "hours" ? 5 : 1;
+        if (activity.trackingType === "duration" && !running) {
+          items.push({ icon: "▶", label: "Start timer",
+            onClick: function () { runAction(activity.id, "start"); } });
+        }
+        items.push({ icon: "＋", label: "Add " + step + " " + Habits.escapeHtml(Activities.unitLabel(activity)),
+          onClick: function () { runAction(activity.id, "add"); } });
+      }
+      items.push({ icon: "🔢", label: "Set progress",
+        onClick: function () { openDayEditor(activity, new Date()); } });
+    }
+    items.push({ icon: "✏️", label: "Edit activity", onClick: function () { editActivity(activity); } });
+
+    Sheet.openOptions({ title: Habits.escapeHtml(activity.name), items: items });
+  }
+
+  function editActivity(activity) {
     const wasPaused = !!activity.paused;
     ActivityModal.open(state, activity, function () {
       state = Storage.loadState();
@@ -266,98 +336,29 @@
       }
       syncActivityReminder(state, a);
       if (a && a.paused && !wasPaused) onActivityPaused(a);
-      if (a && !a.paused && wasPaused) showActionToast((a.icon || "") + " " + a.name + " resumed");
       refresh();
     });
   }
 
-  /* Pausing an activity whose timer is running: save the elapsed time
-     first, otherwise the timer would keep running invisibly. */
+  /* Save a running timer first, or it would keep running out of sight */
   function onActivityPaused(a) {
     if (state.activeActivity && state.activeActivity.activityId === a.id) {
-      Activities.finishActivityTimer(Storage.loadState(), "add");
-      state = Storage.loadState();
+      Activities.finishActivityTimer(state, "add");
     }
-    showActionToast((a.icon || "") + " " + a.name + " paused", "Undo", function () {
-      resumeActivity(a.id);
-    });
+    showActionToast(a.icon + " " + a.name + " paused", "Undo", function () { resumeActivity(a.id); });
   }
 
   function resumeActivity(id) {
-    const s = Storage.loadState();
-    const a = Activities.getById(s, id);
-    if (!a) return;
-    Activities.pauseActivity(s, id, false);
     state = Storage.loadState();
+    const a = Activities.getById(state, id);
+    if (!a) return;
+    Activities.pauseActivity(state, id, false);
     refresh();
-    showActionToast((a.icon || "") + " " + a.name + " resumed");
+    showActionToast(a.icon + " " + a.name + " resumed");
   }
 
-  /* ---------- Paused activities ---------- */
-  function escapeHtml(str) {
-    return String(str == null ? "" : str).replace(/[&<>"']/g, function (c) {
-      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
-    });
-  }
-
-  function renderPaused() {
-    const wrap = els.pausedWrap;
-    if (!wrap) return;
-    const paused = (state.activities || []).filter(function (a) { return a.paused; });
-    if (!paused.length) {
-      wrap.hidden = true;
-      wrap.innerHTML = "";
-      uiPrefs.showPaused = false;
-      return;
-    }
-    const open = uiPrefs.showPaused;
-    wrap.hidden = false;
-    wrap.innerHTML = [
-      '<button class="paused-toggle' + (open ? " open" : "") + '" data-paused-toggle aria-expanded="' + open + '">',
-      '  <span class="paused-toggle-icon">⏸</span>',
-      '  <span class="paused-toggle-label">Paused activities</span>',
-      '  <span class="paused-count">' + paused.length + '</span>',
-      '  <svg class="paused-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none"',
-      '       stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">',
-      '    <polyline points="6 9 12 15 18 9"/>',
-      '  </svg>',
-      '</button>',
-      '<div class="paused-list"' + (open ? "" : " hidden") + '>',
-      paused.map(function (a) {
-        return [
-          '<div class="paused-item">',
-          '  <div class="paused-icon">' + escapeHtml(a.icon) + '</div>',
-          '  <div class="paused-meta">',
-          '    <div class="paused-name">' + escapeHtml(a.name) + '</div>',
-          '    <div class="paused-target">' + escapeHtml(Activities.targetLabel(a)) + '</div>',
-          '  </div>',
-          '  <button class="icon-btn paused-edit" data-paused-edit="' + escapeHtml(a.id) + '" aria-label="Edit ' + escapeHtml(a.name) + '">⋯</button>',
-          '  <button class="btn btn-primary paused-resume" data-paused-resume="' + escapeHtml(a.id) + '">▶ Resume</button>',
-          '</div>'
-        ].join("");
-      }).join(""),
-      '</div>'
-    ].join("");
-  }
-
-  if (els.pausedWrap) {
-    els.pausedWrap.addEventListener("click", function (e) {
-      if (e.target.closest("[data-paused-toggle]")) {
-        uiPrefs.showPaused = !uiPrefs.showPaused;
-        renderPaused();
-        return;
-      }
-      const resumeBtn = e.target.closest("[data-paused-resume]");
-      if (resumeBtn) { resumeActivity(resumeBtn.dataset.pausedResume); return; }
-      const editBtn = e.target.closest("[data-paused-edit]");
-      if (editBtn) {
-        const a = Activities.getById(state, editBtn.dataset.pausedEdit);
-        if (a) openEditActivity(a);
-      }
-    });
-  }
-
-  /* ---------- Action toast (message + optional Undo) ---------- */
+  /* ---------- Action toast (message and optional Undo) ---------- */
+  let actionToastTimer = null;
   function showActionToast(message, actionLabel, onAction) {
     let host = document.getElementById("action-toast");
     if (!host) {
@@ -365,7 +366,6 @@
       host.id = "action-toast";
       host.className = "action-toast";
       host.setAttribute("role", "status");
-      host.setAttribute("aria-live", "polite");
       document.body.appendChild(host);
     }
     host.innerHTML = '<span class="action-toast-msg"></span>' +
@@ -375,19 +375,49 @@
     if (actionLabel) {
       const b = host.querySelector(".action-toast-btn");
       b.textContent = actionLabel;
-      b.addEventListener("click", function () { hide(); onAction && onAction(); });
+      b.addEventListener("click", function () { hide(); onAction(); });
     }
     requestAnimationFrame(function () { host.classList.add("show"); });
     clearTimeout(actionToastTimer);
     actionToastTimer = setTimeout(hide, actionLabel ? 6000 : 2600);
   }
 
-  if (els.sectionToggle) {
-    els.sectionToggle.addEventListener("click", function () {
-      uiPrefs.showAllActivities = !uiPrefs.showAllActivities;
-      renderActivities();
+  function openSessionMenu(activity) {
+    Sheet.openOptions({
+      title: "Session Options",
+      items: [
+        { icon: "✏️", label: "Edit Activity", onClick: function () { editActivity(activity); } },
+        { icon: "⚙️", label: "Adjust Session", onClick: function () {
+            Sheet.open({
+              title: "Adjust Session",
+              body: '<p class="confirm-text">The current session will continue running. Finish to add the elapsed time to progress.</p>',
+              actions: [{ label: "Close", kind: "ghost" }]
+            });
+          }},
+        { icon: "🗑️", label: "Cancel Session", kind: "danger", onClick: function () {
+            Sheet.confirm({
+              title: "Cancel session?",
+              message: "This will discard the running timer without recording progress.",
+              confirmLabel: "Cancel Session",
+              cancelLabel: "Keep",
+              confirmKind: "danger",
+              onConfirm: function () {
+                state = Storage.loadState();
+                Activities.cancelActivityTimer(state);
+                refresh();
+              }
+            });
+          }}
+      ]
     });
   }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    const sheet = document.getElementById("sheet-host");
+    if (sheet.firstChild) sheet.innerHTML = "";
+    else ActivityModal.close();
+  });
 
   /* ---------- Add ---------- */
   function openAddModal() {
@@ -464,13 +494,13 @@
 
   /* ---------- Refresh ---------- */
   function refresh() {
+    state = Storage.loadState();
     renderAppHeader();
     renderHeader();
     renderActivities();
-    renderPaused();
     if (typeof Tips !== "undefined") {
       Tips.render();
-      Tips.refresh(false);   /* re-downloads only if the cache is >3h old */
+      Tips.refresh(false);   /* re-downloads only if the cache is over 3h old */
     }
     renderFasting();
     if (typeof Calendar !== "undefined") Calendar.refresh();
@@ -610,13 +640,12 @@
       catch (e) { console.error("[app] Tips.init failed:", e); }
     }
 
-    refresh();
     switchTab("today");
     startActivityTick();
     ensureReminderScheduler();
 
     setTimeout(checkAchievements, 500);
-    /* Every minute: update greeting, and re-render everything when the
+    /* Every minute: update the greeting, and redraw everything when the
        date changes (app left open past midnight). */
     let lastDay = new Date().toDateString();
     setInterval(function () {
@@ -624,7 +653,7 @@
       const today = new Date().toDateString();
       if (today !== lastDay) {
         lastDay = today;
-        state = Storage.loadState();
+        uiPrefs.month = firstOfMonth();
         refresh();
       }
     }, 60000);

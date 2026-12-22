@@ -46,7 +46,7 @@ const Calendar = (() => {
   function renderHeader() {
     els.monthLabel.textContent = view.toLocaleDateString(undefined, {
       month: "long", year: "numeric"
-    }).toUpperCase();
+    });
   }
 
   /* ---------- Full month grid ---------- */
@@ -231,7 +231,7 @@ const Calendar = (() => {
     head.className = "cal-detail-header";
     head.innerHTML = [
       '<span class="cal-detail-date">' + date.getDate() + ' ' +
-        date.toLocaleDateString(undefined, { month: "long" }).toUpperCase() + '</span>',
+        date.toLocaleDateString(undefined, { month: "long" }) + '</span>',
       '<span class="cal-detail-weekday">' + date.toLocaleDateString(undefined, { weekday: "long" }) + '</span>'
     ].join("");
     w.appendChild(head);
@@ -385,7 +385,11 @@ const Calendar = (() => {
           if (isNaN(v) || v < 0) { alert("Please enter a valid number."); return false; }
           const s = Storage.loadState();
           s.dailyLog[selectedKey] = s.dailyLog[selectedKey] || {};
-          s.dailyLog[selectedKey][activityId] = Math.max(0, Math.min(target, v));
+          const saved = Math.max(0, Math.min(target, v));
+          s.dailyLog[selectedKey][activityId] = saved;
+          /* Only day goals appear here, and their progress bucket is the date key */
+          s.progress[selectedKey] = s.progress[selectedKey] || {};
+          s.progress[selectedKey][activityId] = saved;
           Storage.saveState(s);
           Calendar.refresh();
         }}
@@ -741,4 +745,4 @@ const Calendar = (() => {
   return { init, refresh, jumpToToday };
 })();
 
-window.Calendar = Calendar;  /* expose for window.Calendar checks in other modules */
+window.Calendar = Calendar;  /* native.js and others check window.Calendar */

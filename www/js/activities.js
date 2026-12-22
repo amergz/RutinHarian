@@ -31,7 +31,15 @@ const Activities = (() => {
   }
 
   function pauseActivity(state, id, paused = true) {
-    return updateActivity(state, id, { paused });
+    const activity = getById(state, id);
+    if (!activity) return null;
+    /* Remember when it was paused, so those days never count as missed */
+    const today = Storage.todayKey();
+    const patch = { paused, pausedSince: paused ? today : null };
+    if (!paused && activity.pausedSince) {
+      patch.pauses = (activity.pauses || []).concat({ from: activity.pausedSince, to: today });
+    }
+    return updateActivity(state, id, patch);
   }
 
   function getById(state, id) {
@@ -47,6 +55,7 @@ const Activities = (() => {
       targetValue:  Number(data.targetValue) || 1,
       targetUnit:   data.targetUnit || "minutes",
       customUnit:   data.customUnit || "",
+      autoTimer:    !!data.autoTimer,
       targetPeriod: data.targetPeriod || "day",
       schedule:     data.schedule || "everyday",
       days:         Array.isArray(data.days) ? data.days : [],
@@ -143,7 +152,9 @@ const Activities = (() => {
     state.activeActivity = null;
 
     if (mode === "add") {
-      addActivityProgress(state, activity.id, elapsedMinutes);
+      addActivityProgress(state, activity.id, activity.targetUnit === "hours"
+        ? Math.round(elapsedMinutes / 60 * 100) / 100
+        : elapsedMinutes);
     }
     Storage.saveState(state);
     return { activity, elapsedMs, elapsedMinutes, mode };
@@ -155,42 +166,6 @@ const Activities = (() => {
   }
 
   /* ---------- Rendering ---------- */
-  function renderCard(state, activity, date = new Date()) {
-    const p = getProgress(state, activity, date);
-    const isActive = state.activeActivity
-      && state.activeActivity.activityId === activity.id;
-
-    const card = document.createElement("article");
-    card.className = "card activity-card" + (p.done ? " done" : "");
-    card.dataset.id = activity.id;
-
-    const top = document.createElement("div");
-    top.className = "activity-top";
-    top.innerHTML = `
-      <div class="activity-icon">${escapeHtml(activity.icon)}</div>
-      <div class="activity-meta">
-        <div class="activity-name">${escapeHtml(activity.name)}</div>
-        <div class="activity-target">${escapeHtml(targetLabel(activity).toUpperCase())}</div>
-      </div>
-      <button class="icon-btn" data-action="edit" aria-label="Edit activity">⋯</button>
-    `;
-    card.appendChild(top);
-
-    if (isActive) {
-      card.appendChild(renderActiveBlock(state, activity));
-    } else {
-      if (activity.trackingType === "counter")
-        card.appendChild(renderCounterBlock(activity, p));
-      else if (activity.trackingType === "checklist")
-        card.appendChild(renderChecklistBlock(activity, p));
-      else
-        card.appendChild(renderDurationBlock(activity, p));
-
-      card.appendChild(renderActions(activity, p));
-    }
-    return card;
-  }
-
   function renderActiveBlock(state, activity) {
     const active = state.activeActivity;
     const wrap = document.createElement("div");
@@ -217,70 +192,6 @@ const Activities = (() => {
     return `${h}:${m}:${s}`;
   }
 
-  function renderDurationBlock(activity, p) {
-    const wrap = document.createElement("div");
-    wrap.className = "activity-progress";
-    wrap.innerHTML = `
-      <div class="progress-line">
-        <span class="progress-value">${p.current} / ${p.target}</span>
-        <span class="progress-unit">${escapeHtml(unitLabel(activity))}</span>
-      </div>
-      <div class="bar"><div class="bar-fill" style="width:${p.percent}%"></div></div>
-    `;
-    return wrap;
-  }
-
-  function renderCounterBlock(activity, p) {
-    const wrap = document.createElement("div");
-    wrap.className = "activity-progress";
-    const maxDots = Math.min(p.target, 20);
-    const dots = Array.from({ length: maxDots }, (_, i) =>
-      `<span class="dot ${i < p.current ? "filled" : ""}"></span>`).join("");
-    wrap.innerHTML = `
-      <div class="dots">${dots}</div>
-      <div class="progress-line">
-        <span class="progress-value">${p.current} / ${p.target}</span>
-        <span class="progress-unit">completed</span>
-      </div>
-    `;
-    return wrap;
-  }
-
-  function renderChecklistBlock(activity, p) {
-    const wrap = document.createElement("div");
-    wrap.className = "activity-progress";
-    wrap.innerHTML = `
-      <div class="progress-line">
-        <span class="progress-value">${p.done ? "Completed ✓" : "Not yet"}</span>
-      </div>
-    `;
-    return wrap;
-  }
-
-  function renderActions(activity, p) {
-    const actions = document.createElement("div");
-    actions.className = "activity-actions";
-
-    if (activity.trackingType === "duration") {
-      const step = activity.targetUnit === "hours" ? 1 : 5;
-      actions.innerHTML = `
-        <button class="btn btn-ghost" data-action="start" ${p.done ? "disabled" : ""}>▶ Start</button>
-        <button class="btn btn-primary" data-action="add" ${p.done ? "disabled" : ""}>+${step} ${escapeHtml(unitLabel(activity))}</button>
-      `;
-    } else if (activity.trackingType === "counter") {
-      actions.innerHTML = `
-        <button class="btn btn-primary btn-block" data-action="add" ${p.done ? "disabled" : ""}>+ Add Progress</button>
-      `;
-    } else {
-      actions.innerHTML = `
-        <button class="btn ${p.done ? "btn-success" : "btn-primary"} btn-block" data-action="toggle">
-          ${p.done ? "✓ Completed" : "Mark Complete"}
-        </button>
-      `;
-    }
-    return actions;
-  }
-
   /* ---------- Interaction ---------- */
   function handleAction(state, activity, action) {
     if (action === "add") {
@@ -289,6 +200,8 @@ const Activities = (() => {
         : 1;
       addActivityProgress(state, activity.id, step);
     } else if (action === "start") {
+      /* Only one timer runs at a time: save the other one's minutes first */
+      if (state.activeActivity) finishActivityTimer(state, "add");
       startActivityTimer(state, activity.id);
     } else if (action === "toggle") {
       const p = getProgress(state, activity);
@@ -310,7 +223,7 @@ const Activities = (() => {
     createActivity, updateActivity, deleteActivity, pauseActivity,
     getById, addActivityProgress, getProgress,
     isScheduledForDate, getActivitiesForDate,
-    targetLabel, unitLabel, renderCard, handleAction,
+    targetLabel, unitLabel, renderActiveBlock, handleAction,
     startActivityTimer, getActiveActivity, finishActivityTimer, cancelActivityTimer,
     formatHMS, normalize
   };
