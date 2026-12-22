@@ -10,12 +10,14 @@ const Habits = (() => {
   const TONES       = ["teal", "coral", "green", "amber", "violet", "rose"];
   const DAY_NAMES   = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const WEEK_PAGES  = 3;
-  const GRID_WEEKS  = 18;
+  const GRID_MONTHS = 6;
   const PERIOD_NAME = { day: "Daily", week: "Weekly", month: "Monthly", year: "Yearly" };
   const PERIOD_NOW  = { day: "", week: " this week", month: " this month", year: " this year" };
 
   /* Week page each card was left on, so a re-render does not jump back */
   const weekPage = {};
+  /* Same for the grid, as a distance from its right (newest) edge */
+  const gridBack = {};
 
   /* ---------- View preference ---------- */
   function getView() {
@@ -126,9 +128,10 @@ const Habits = (() => {
       if (p.done) return "Completed";
       return a.targetPeriod === "day" ? "Due today" : "Due" + PERIOD_NOW[a.targetPeriod];
     }
-    const unit = a.trackingType === "duration" || a.targetUnit === "custom" ? " " + Activities.unitLabel(a)
-      : a.targetPeriod === "day" ? " completed" : "";
-    return p.current + " of " + p.target + unit + PERIOD_NOW[a.targetPeriod];
+    /* The target only: how far along it is shows in the ring */
+    const unit = Activities.unitLabel(a);
+    const one  = p.target === 1 && ["minutes", "hours", "times"].includes(unit);
+    return p.target + " " + (one ? unit.slice(0, -1) : unit);
   }
 
   function dayLabel(a, info) {
@@ -147,14 +150,22 @@ const Habits = (() => {
   const PLAY  = '<path class="ring-mark" d="M15 12.5v11l8.5-5.5z"/>';
   const STOP  = '<rect class="ring-mark" x="13" y="13" width="10" height="10" rx="2"/>';
 
-  function ringSvg(info) {
+  /* Grid view has one ring per card, so it also says what a tap does */
+  function todayMark(a, info) {
+    if (info.running || info.done || info.timed) return "";
+    if (a.trackingType === "checklist") return CHECK;
+    const text = info.value > 0 ? String(Math.round(info.value * 10) / 10) : "+";
+    return '<text class="ring-text" x="18" y="18" dy=".35em" text-anchor="middle">' + text + '</text>';
+  }
+
+  function ringSvg(info, mark) {
     const arc = info.ratio > 0 && !info.done
       ? '<circle class="ring-arc" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="' +
         Math.round(info.ratio * 100) + ' 100" transform="rotate(-90 18 18)"/>'
       : "";
     return '<svg class="ring" viewBox="0 0 36 36" aria-hidden="true">' +
       '<circle class="ring-base" cx="18" cy="18" r="15"/>' + arc +
-      (info.running ? STOP : info.done ? CHECK : info.timed ? PLAY : "") + '</svg>';
+      (info.running ? STOP : info.done ? CHECK : info.timed ? PLAY : "") + (mark || "") + '</svg>';
   }
 
   function stateClass(info) {
@@ -216,6 +227,8 @@ const Habits = (() => {
 
   /* Call once the card is in the document: scroll positions need a layout */
   function mount(card) {
+    const heat = card.querySelector(".heat-scroller");
+    if (heat) mountGrid(card, heat);
     const sc = card.querySelector(".week-scroller");
     if (!sc) return;
     const saved = weekPage[card.dataset.id];
@@ -247,17 +260,53 @@ const Habits = (() => {
 
   /* ---------- Grid ---------- */
   function gridBody(state, a) {
-    const start = addDays(mondayOf(new Date()), -7 * (GRID_WEEKS - 1));
-    let done = 0, cells = "";
-    for (let i = 0; i < GRID_WEEKS * 7; i++) {
-      const info = dayInfo(state, a, addDays(start, i));
-      if (info.done) done++;
-      const level = info.isFuture ? "future" : "l" + (info.done ? 4 : Math.ceil(info.ratio * 3));
-      cells += '<i class="' + level + (info.isToday ? " today" : "") + '"></i>';
+    const now = new Date();
+    const createdKey = Storage.todayKey(new Date(a.createdAt || 0));
+    let done = 0, months = "";
+
+    for (let back = GRID_MONTHS - 1; back >= 0; back--) {
+      const first = new Date(now.getFullYear(), now.getMonth() - back, 1);
+      const count = back ? new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate() : now.getDate();
+      /* Rows are weekdays, so the first day starts on its own row */
+      let cells = "";
+      for (let d = 1; d <= count; d++) {
+        const info = dayInfo(state, a, new Date(first.getFullYear(), first.getMonth(), d));
+        if (info.done) done++;
+        const level = info.done ? "l4" : info.ratio > 0 ? "l" + Math.ceil(info.ratio * 3)
+          : info.key < createdKey || !info.scheduled ? "none" : "l0";
+        const row = d === 1 ? ' style="grid-row:' + ((first.getDay() + 6) % 7 + 1) + '"' : "";
+        cells += '<i class="' + level + (info.isToday ? " today" : "") + '"' + row + '></i>';
+      }
+      months += '<div class="heat-month"><span class="heat-name">' +
+        first.toLocaleDateString("en-GB", { month: "short" }).slice(0, 3) +
+        '</span><div class="heat">' + cells + '</div></div>';
     }
-    const note = done + (done === 1 ? " day" : " days") + " completed in " + GRID_WEEKS + " weeks";
-    return '<div class="heat" aria-hidden="true" style="--weeks:' + GRID_WEEKS + '">' + cells +
-      '</div><p class="view-note">' + note + '</p>';
+    const label = "Last " + GRID_MONTHS + " months: " + done + (done === 1 ? " day" : " days") + " completed";
+    return '<div class="heat-wrap">' +
+        '<div class="heat-days" aria-hidden="true">' +
+          DAY_NAMES.map(n => '<span>' + n[0] + '</span>').join("") + '</div>' +
+        '<div class="heat-main">' +
+          '<div class="heat-scroller" tabindex="0" role="group" aria-label="' + label + '" data-fk="' + a.id +
+            ':grid"><div class="heat-months" aria-hidden="true">' + months + '</div></div>' +
+          '<div class="heat-track" aria-hidden="true"><div class="heat-thumb"></div></div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function mountGrid(card, sc) {
+    const thumb = card.querySelector(".heat-thumb");
+    const sync = () => {
+      if (!sc.clientWidth) return;
+      thumb.style.width = Math.min(100, sc.clientWidth / sc.scrollWidth * 100) + "%";
+      thumb.style.left  = sc.scrollLeft / sc.scrollWidth * 100 + "%";
+    };
+    sc.scrollLeft = sc.scrollWidth - sc.clientWidth - (gridBack[card.dataset.id] || 0);
+    sync();
+    sc.addEventListener("scroll", () => {
+      if (!sc.clientWidth) return;
+      gridBack[card.dataset.id] = sc.scrollWidth - sc.clientWidth - sc.scrollLeft;
+      sync();
+    }, { passive: true });
   }
 
   /* ---------- Card ---------- */
@@ -279,9 +328,9 @@ const Habits = (() => {
             '<span class="habit-chip">' + escapeHtml(statusLabel(state, a, today)) + '</span>' +
           '</div>' +
         '</div>' +
-        (view === "grid" ? dayCell(a, today, "habit-today", ringSvg(today)) : "") +
         '<button type="button" class="habit-more" data-action="menu" data-fk="' + a.id +
           ':menu" aria-label="Options for ' + escapeHtml(a.name) + '"><span aria-hidden="true">⋯</span></button>' +
+        (view === "grid" ? dayCell(a, today, "habit-today", ringSvg(today, todayMark(a, today))) : "") +
       '</div>';
 
     if (running) card.appendChild(Activities.renderActiveBlock(state, a));
