@@ -1,0 +1,293 @@
+/* =========================================================
+   theme.css — look of the app shell and habit cards
+   Loaded after style.css, which still owns the base components.
+
+   Why it looks this way:
+   - Charcoal ground, sage accent: the reference the owner chose (Streqa).
+   - Slab title, rounded sans body: same reference; the slab is the one
+     typographic signature and appears only on page titles.
+   - One colour per habit: tells habits apart across all three views.
+   - The ring is the motif: a day is an open ring that fills when done.
+   ========================================================= */
+
+:root {
+  --font-body:  "Figtree", "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-title: "Zilla Slab", Rockwell, "Roboto Slab", Georgia, serif;
+  --nav-h: 92px;
+}
+
+html, body { font-family: var(--font-body); }
+body { letter-spacing: .1px; }
+
+button, select, summary, input[type="checkbox"], label.switch { cursor: pointer; }
+:disabled { cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.field input:focus-visible, .field select:focus-visible, .field textarea:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+/* ---------- Habit colours ---------- */
+.tone-teal   { --tone: #72bccb; --tone-rgb: 114,188,203; }
+.tone-coral  { --tone: #e79086; --tone-rgb: 231,144,134; }
+.tone-green  { --tone: #92c787; --tone-rgb: 146,199,135; }
+.tone-amber  { --tone: #dfae62; --tone-rgb: 223,174,98; }
+.tone-violet { --tone: #b0a6e6; --tone-rgb: 176,166,230; }
+.tone-rose   { --tone: #e092b7; --tone-rgb: 224,146,183; }
+
+body.light .tone-teal   { --tone: #1c6674; --tone-rgb: 28,102,116; }
+body.light .tone-coral  { --tone: #a13d32; --tone-rgb: 161,61,50; }
+body.light .tone-green  { --tone: #356b2d; --tone-rgb: 53,107,45; }
+body.light .tone-amber  { --tone: #7d5208; --tone-rgb: 125,82,8; }
+body.light .tone-violet { --tone: #5646a8; --tone-rgb: 86,70,168; }
+body.light .tone-rose   { --tone: #963a67; --tone-rgb: 150,58,103; }
+
+/* ---------- Top bar ---------- */
+.top-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 14px;
+}
+h1.app-title, .page-header h1 {
+  font-family: var(--font-title); font-weight: 700; letter-spacing: 0;
+  text-transform: none; color: var(--text); line-height: 1.15;
+}
+.app-greeting { font-size: 14px; font-weight: 400; letter-spacing: .1px; color: var(--text-2); margin-top: 2px; }
+
+.fab-add {
+  width: 46px; height: 46px; flex: 0 0 46px;
+  border-radius: 14px; box-shadow: none;
+}
+.fab-add:hover { filter: brightness(1.07); }
+
+/* ---------- View switch (and the Progress period switch) ---------- */
+.view-switch, .period-switch {
+  display: flex; gap: 0; padding: 4px;
+  background: var(--well); border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.view-switch { margin-bottom: 14px; }
+.view-btn, .period-btn {
+  flex: 1; min-height: 44px; border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 15px; font-weight: 500; color: var(--text-2);
+  transition: background .2s, color .2s;
+}
+.view-btn:hover, .period-btn:hover { color: var(--text); }
+.view-btn[aria-pressed="true"], .period-btn.active {
+  background: var(--accent-fill); color: var(--on-accent);
+  font-weight: 600; box-shadow: none;
+}
+.view-btn svg { width: 16px; height: 16px; flex: 0 0 16px; }
+
+/* ---------- Today summary ---------- */
+.today-header { margin-bottom: 14px; }
+.hero-progress {
+  margin: 0; padding: 16px 18px; background: var(--bg-1); box-shadow: none;
+  display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center;
+}
+.today-date { font-size: 16px; font-weight: 600; margin: 0; }
+.hero-sub { font-size: 14px; margin: 0; color: var(--text-2); }
+.hero-sub .hero-value,
+body[class*="font-"] .hero-sub .hero-value {
+  font-size: inherit; font-weight: 600; letter-spacing: 0; line-height: inherit; color: var(--text);
+}
+.hero-progress .bar { grid-column: 1 / -1; margin-top: 8px; height: 6px; background: var(--well); }
+.streak-chip {
+  grid-row: span 2; font-weight: 600; background: var(--well);
+  border: 0; color: var(--warn);
+}
+
+/* ---------- Month navigation ---------- */
+.month-nav {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px;
+}
+.month-nav-label { font-size: 16px; font-weight: 600; }
+.month-nav button {
+  width: 44px; height: 44px; border-radius: 14px;
+  display: grid; place-items: center;
+  background: var(--bg-1); border: 1px solid var(--border); color: var(--text-2);
+}
+.month-nav button:hover:not(:disabled) { background: var(--bg-3); color: var(--text); }
+.month-nav button:disabled { opacity: .35; }
+
+/* ---------- Habit card ---------- */
+.card { box-shadow: none; }
+.activity-card.habit { padding: 16px; gap: 14px; }
+.activity-card.habit.is-active { background: var(--bg-1); border-color: rgba(var(--tone-rgb),.6); box-shadow: none; }
+.activity-card.habit.is-active::before { content: none; }
+
+.habit-top { display: flex; align-items: center; gap: 12px; }
+.habit-icon {
+  width: 46px; height: 46px; flex: 0 0 46px; border-radius: 14px;
+  display: grid; place-items: center; font-size: 22px;
+  background: rgba(var(--tone-rgb),.18);
+}
+.habit-meta { flex: 1; min-width: 0; }
+.habit .activity-name { font-weight: 600; letter-spacing: .1px; line-height: 1.3; overflow-wrap: anywhere; }
+.habit-sub { font-size: 14px; color: var(--text-2); line-height: 1.35; overflow-wrap: anywhere; }
+.habit-chips { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 5px; }
+.habit-chip {
+  font-size: 12.5px; font-weight: 500; line-height: 1.3; padding: 4px 11px;
+  border-radius: 999px; background: var(--well); color: var(--text);
+}
+.habit-chip.period { background: rgba(var(--tone-rgb),.18); color: var(--tone); }
+body.light .habit-chip.period, body.light .habit-icon, body.light .habit-more { background: rgba(var(--tone-rgb),.1); }
+
+.habit-more {
+  width: 44px; height: 44px; flex: 0 0 44px; border-radius: 14px;
+  display: grid; place-items: center; font-size: 20px; line-height: 1;
+  background: rgba(var(--tone-rgb),.18); color: var(--text);
+}
+.habit-more:hover { background: rgba(var(--tone-rgb),.3); }
+.habit-more:active, .habit-today:active .ring, .week-day:active .ring { transform: scale(.92); }
+
+.habit .activity-progress { padding: 12px 14px; background: var(--well); border-radius: 14px; }
+
+/* ---------- Ring ---------- */
+.ring { display: block; width: 34px; height: 34px; transition: transform .12s; }
+.ring-base { fill: none; stroke: var(--border-2); stroke-width: 2.6; }
+.ring-arc  { fill: none; stroke: var(--tone); stroke-width: 3; stroke-linecap: round; }
+.ring-check { fill: none; stroke: var(--bg-1); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ring-mark { fill: var(--tone); }
+.done .ring-mark { fill: var(--bg-1); }
+.today .ring-base { stroke: rgba(var(--tone-rgb),.65); }
+.off .ring-base { stroke-dasharray: 2 5; }
+.done .ring-base { fill: var(--tone); stroke: var(--tone); }
+button.week-day:hover .ring-base, .habit-today:hover .ring-base { stroke: var(--tone); }
+
+.habit-today { width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border-radius: 14px; }
+
+/* ---------- Week view ---------- */
+.week-scroller {
+  display: flex; overflow-x: auto; scroll-snap-type: x mandatory;
+  scrollbar-width: none; overscroll-behavior-x: contain;
+  margin: 0 -6px;
+}
+.week-scroller::-webkit-scrollbar { display: none; }
+.week-page { flex: 0 0 100%; scroll-snap-align: start; display: grid; grid-template-columns: repeat(7, 1fr); }
+.week-day {
+  position: relative; min-width: 0; min-height: 60px; padding: 3px 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px;
+  border-radius: 12px;
+}
+.week-day:focus-visible { outline-offset: -2px; }
+.week-name { font-size: 12.5px; color: var(--text-2); }
+.week-day.today .week-name { color: var(--text); font-weight: 600; }
+
+.week-dots { display: flex; justify-content: center; margin: -10px 0 -14px; }
+.week-dot { width: 24px; height: 44px; display: grid; place-items: center; transition: width .2s; }
+.week-dot::before {
+  content: ""; width: 6px; height: 6px; border-radius: 3px;
+  background: var(--border-2); transition: width .2s, background .2s;
+}
+.week-dot:hover::before { background: var(--text-3); }
+.week-dot.active::before { width: 16px; background: var(--tone); }
+
+/* ---------- Month view ---------- */
+.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; margin: 0 -6px; }
+.month-name { text-align: center; font-size: 12px; color: var(--text-2); padding-bottom: 4px; }
+.month-day {
+  position: relative; min-width: 0; height: 44px; display: grid; place-items: center; border-radius: 12px;
+}
+.month-num {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 14px; font-variant-numeric: tabular-nums; color: var(--text);
+  border: 2px solid transparent;
+}
+button.month-day:hover .month-num { background: rgba(var(--tone-rgb),.16); }
+.month-day.off .month-num, .month-day.future .month-num { color: var(--text-3); }
+.month-day.today .month-num { border-color: var(--tone); font-weight: 600; }
+.month-day.partial .month-num { background: rgba(var(--tone-rgb),.24); }
+.month-day.done .month-num, button.month-day.done:hover .month-num {
+  background: var(--tone); color: var(--bg); font-weight: 600;
+}
+body.light .month-day.done .month-num { color: #fff; }
+
+/* ---------- Grid view ---------- */
+.heat {
+  display: grid; grid-auto-flow: column; gap: 3px;
+  grid-template-rows: repeat(7, auto); grid-template-columns: repeat(var(--weeks), 1fr);
+}
+.heat i { aspect-ratio: 1; border-radius: 4px; background: var(--bg-3); }
+.heat .l1 { background: rgba(var(--tone-rgb),.3); }
+.heat .l2 { background: rgba(var(--tone-rgb),.5); }
+.heat .l3 { background: rgba(var(--tone-rgb),.7); }
+.heat .l4 { background: var(--tone); }
+.heat .future { background: transparent; }
+.heat .today { box-shadow: 0 0 0 1.5px var(--tone); }
+/* The today button takes header width here, so the text stays compact */
+.in-grid .habit-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.in-grid .habit-chip.period { display: none; }
+.view-note { font-size: 12.5px; color: var(--text-2); margin-top: 10px; }
+
+.habit.paused .habit-icon { filter: grayscale(1); opacity: .6; }
+.habit.paused .activity-name { color: var(--text-2); }
+.habit.paused .habit-top .btn { flex: 0 0 auto; padding: 10px 14px; }
+
+/* ---------- Section and small labels: sentence case, readable size ---------- */
+.section-title {
+  font-family: var(--font-title); font-size: 20px; font-weight: 700;
+  letter-spacing: 0; text-transform: none; color: var(--text);
+}
+.cal-section-title, .cal-completion-label, .cal-detail-weekday, .cal-weekdays span,
+.cal-item-status, .cal-fasting-badge, .cal-week-day, .cal-week-range,
+.setup-section-label, .setup-summary-label, .fast-date-label, .fast-summary-label,
+.prog-tile-label, .todo-stat-label, .badge-cat-chip, .font-option-name, .hour-option-name,
+.fc-plan-name, .fc-plan-dur, .fc-meta-label, .fc-stage-label, .fc-label,
+.graph-week-label, .graph-tooltip .tt-day, .graph-tooltip .tt-status,
+.trend-tooltip .tt-title, .achv-tag, .notif-eyebrow {
+  text-transform: none; letter-spacing: .1px; font-size: 12.5px; font-weight: 600;
+}
+.cal-week-day, .font-option-name, .hour-option-name { font-size: 12px; }
+.setup-section-label { margin: 12px 0 4px; }
+.cal-section-title { font-size: 15px; color: var(--text); }
+.section-head .section-title, .cal-section-title { padding-left: 2px; }
+
+.prog-hero-card, .profile-hero, .xp-card-compact { border-color: var(--border); box-shadow: none; }
+.hero-progress, .cal-completion, .fasting-card--idle, .fasting-graph { background: var(--bg-1); box-shadow: none; }
+.prog-hero-streak { background: var(--well); border: 0; }
+.btn { font-weight: 600; }
+.btn-primary { box-shadow: none; }
+.btn-primary:hover, .btn-success:hover { filter: brightness(1.06); }
+.btn-ghost:hover { background: var(--border-2); }
+.fc-end-btn { color: var(--danger); }
+.cal-nav, .graph-nav { width: 44px; height: 44px; border-radius: 14px; }
+.graph-tooltip, .trend-tooltip { background: var(--bg-2); }
+body.light .badge-tile.unlocked::after { color: #fff; }
+
+/* style.css tightens headings for a system font; Figtree reads better looser */
+.cal-month, .cal-detail-date, .cal-item-name, .cal-fasting-plan, .todo-title,
+.prog-section-title, .prog-act-name, .prog-hero-level-top strong,
+.setting-group-title, .profile-name, .modal-title, .confirm-title, .achv-title,
+.fasting-idle-title, .fc-stage-title, .notif-title { font-weight: 600; letter-spacing: 0; }
+.prog-hero-big, .cal-completion-value, .prog-tile-value,
+.fast-summary-value, .todo-stat-value { font-weight: 700; letter-spacing: -.3px; }
+.page-header { margin-bottom: 16px; }
+
+/* ---------- Floating bottom nav ---------- */
+.bottom-nav {
+  left: 12px; right: 12px; bottom: calc(10px + var(--safe-bottom));
+  height: 70px; padding: 6px; max-width: 456px;
+  background: var(--bg-1); border: 1px solid var(--border-2); border-radius: 24px;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  box-shadow: 0 8px 24px rgba(0,0,0,.35); /* floats over scrolling cards */
+}
+body.light .bottom-nav { background: var(--bg-1); border-color: var(--border); box-shadow: 0 8px 24px rgba(20,30,50,.14); }
+.nav-btn { gap: 2px; color: var(--text-2); border-radius: 18px; }
+.nav-btn:hover { color: var(--text); }
+.nav-btn.active { color: var(--accent); }
+.nav-btn.active::before { content: none; }
+.nav-icon { width: 58px; height: 32px; border-radius: 16px; transition: background .2s, color .2s; }
+.nav-btn.active .nav-icon { background: var(--accent-fill); color: var(--on-accent); }
+.nav-label { font-size: 12px; font-weight: 500; letter-spacing: .1px; }
+.nav-btn.active .nav-label { font-weight: 600; }
+
+@media (max-width: 340px) {
+  .habit-top { gap: 8px; }
+  .month-num, .ring { width: 30px; height: 30px; }
+}
