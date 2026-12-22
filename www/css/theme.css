@@ -209,20 +209,34 @@ button.month-day:hover .month-num { background: rgba(var(--tone-rgb),.16); }
 body.light .month-day.done .month-num { color: #fff; }
 
 /* ---------- Grid view ---------- */
-.heat {
-  display: grid; grid-auto-flow: column; gap: 3px;
-  grid-template-rows: repeat(7, auto); grid-template-columns: repeat(var(--weeks), 1fr);
-}
-.heat i { aspect-ratio: 1; border-radius: 4px; background: var(--bg-3); }
+.view-grid { --cell: 13px; --cell-gap: 3px; --name-h: 20px; }
+.heat-wrap { display: flex; gap: 8px; }
+.heat-days, .heat { display: grid; grid-template-rows: repeat(7, var(--cell)); gap: var(--cell-gap); }
+.heat-days { flex: 0 0 12px; margin-top: calc(var(--name-h) + 2px); align-content: start; }
+.heat-days span { font-size: 11px; line-height: var(--cell); text-align: center; color: var(--text-2); }
+.heat-main { flex: 1; min-width: 0; }
+/* The 2px keeps the outline of today from being clipped */
+.heat-scroller { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; padding: 0 2px 2px; border-radius: 6px; }
+.heat-scroller::-webkit-scrollbar { display: none; }
+.heat-months { display: flex; gap: 16px; width: max-content; margin-left: auto; }
+.heat-month { min-width: 24px; }
+.heat-name { display: block; height: var(--name-h); margin-bottom: 2px; font-size: 12px; line-height: 16px; text-align: center; color: var(--text-2); }
+.heat { grid-auto-flow: column; grid-auto-columns: var(--cell); justify-content: center; }
+.heat i { border-radius: 4px; background: rgba(var(--tone-rgb),.17); }
+.heat .none { background: rgba(var(--tone-rgb),.07); }
+.heat-track { position: relative; height: 4px; margin: 10px 2px 0; border-radius: 2px; background: var(--well); overflow: hidden; }
+.heat-thumb { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--tone); }
 .heat .l1 { background: rgba(var(--tone-rgb),.3); }
 .heat .l2 { background: rgba(var(--tone-rgb),.5); }
 .heat .l3 { background: rgba(var(--tone-rgb),.7); }
 .heat .l4 { background: var(--tone); }
-.heat .future { background: transparent; }
 .heat .today { box-shadow: 0 0 0 1.5px var(--tone); }
-/* The today button takes header width here, so the text stays compact */
-.in-grid .habit-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.in-grid .habit-chip.period { display: none; }
+/* The today ring takes header width here, so the rest stays compact */
+.in-grid .habit-top { gap: 10px; }
+.in-grid .habit-chip { padding: 4px 9px; }
+.in-grid .habit-today .ring { width: 42px; height: 42px; }
+.ring-text { fill: var(--text); font-size: 11px; font-weight: 600; }
+.habit-today:not(.done) .ring-check { stroke: var(--text-3); stroke-width: 1.8; }
 .view-note { font-size: 12.5px; color: var(--text-2); margin-top: 10px; }
 
 .habit.paused .habit-icon { filter: grayscale(1); opacity: .6; }
