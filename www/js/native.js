@@ -447,7 +447,7 @@ const Native = (() => {
   }
   const TAP_SELECTOR = ".btn, .nav-btn, .fab-add, .todo-check, .period-btn, .plan-btn, " +
     ".theme-option, .font-option, .hour-option, .cal-cell, .cal-week-chip, .icon-pick, " +
-    ".habit button, .view-btn, .day-pick, .option-item, .switch, .fc-end-btn, .fc-options-btn, [data-action]";
+    ".habit button, .view-btn, .day-pick, .option-item, .switch, .fc-end-btn, .fc-options-btn, .fmini-bar, .section-toggle, [data-action]";
   let lastHapticAt = 0;
   function wireHaptics() {
     document.addEventListener("click", (e) => {
@@ -566,6 +566,7 @@ const Native = (() => {
       AppP.addListener("resume", () => {
         if (window.App && App.refreshAll) App.refreshAll();
         refreshPermission(false).then(() => syncNow(true));
+        if (typeof Updates !== "undefined") Updates.check(false);
       });
     }
 

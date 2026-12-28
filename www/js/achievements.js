@@ -248,7 +248,50 @@ const Achievements = (() => {
       unlocked(state) {
         return countCompletedFasts(state) >= 10;
       }
-    }
+    },
+
+    /* ---------------- Longer goals, one list so they stay easy to extend ----------------
+       value(state) is the number that must reach target. */
+    ...[
+      { id: "streak-3",     category: "GENERAL", icon: "✨", name: "3 Day Streak", xp: 50, target: 3, value: bestStreak,
+        description: "Complete all scheduled goals for 3 consecutive days." },
+      { id: "streak-30",    category: "GENERAL", icon: "🌋", name: "30 Day Streak", xp: 400, target: 30, value: bestStreak,
+        description: "Complete all scheduled goals for 30 consecutive days." },
+      { id: "streak-100",   category: "GENERAL", icon: "👑", name: "100 Day Streak", xp: 1000, target: 100, value: bestStreak,
+        description: "Complete all scheduled goals for 100 consecutive days." },
+      { id: "level-10",     category: "GENERAL", icon: "🚀", name: "Level 10", xp: 0, target: 10, value: currentLevel,
+        description: "Reach level 10." },
+      { id: "level-20",     category: "GENERAL", icon: "🪐", name: "Level 20", xp: 0, target: 20, value: currentLevel,
+        description: "Reach level 20." },
+
+      { id: "variety-5",    category: "ACTIVITY", icon: "🎨", name: "Mix It Up", xp: 80, target: 5, value: differentActivitiesDone,
+        description: "Complete 5 different activities at least once." },
+      { id: "busy-day",     category: "ACTIVITY", icon: "💪", name: "Full Plate", xp: 100, target: 5, value: mostDoneInOneDay,
+        description: "Complete 5 activities in one day." },
+      { id: "hours-50",     category: "ACTIVITY", icon: "⌛", name: "50 Hours", xp: 250, target: 50, value: totalTimedHours,
+        description: "Log 50 hours across all duration activities." },
+      { id: "done-500",     category: "ACTIVITY", icon: "🏔️", name: "500 Club", xp: 500, target: 500, value: countCompletedActivities,
+        description: "Log 500 total activity completions." },
+
+      { id: "weekend",      category: "CONSISTENCY", icon: "🏖️", name: "No Days Off", xp: 80, target: 2, value: bestWeekend,
+        description: "Finish everything you log on both days of one weekend." },
+      { id: "consistency-100", category: "CONSISTENCY", icon: "🧱", name: "Solid Habit", xp: 600, target: 100, value: longestActivityStreak,
+        description: "Complete the same activity 100 times." },
+      { id: "days-100",     category: "CONSISTENCY", icon: "🌳", name: "Deep Roots", xp: 600, target: 100, value: countPerfectDays,
+        description: "Have 100 total completed days." },
+
+      { id: "fast-week",    category: "FASTING", icon: "📆", name: "Steady Week", xp: 120, target: 5, value: mostFastDaysInWeek,
+        description: "Complete a fast on 5 days of the same week." },
+      { id: "fast-25",      category: "FASTING", icon: "🥈", name: "25 Fasts", xp: 300, target: 25, value: countCompletedFasts,
+        description: "Complete 25 fasting sessions." },
+      { id: "fast-50",      category: "FASTING", icon: "🥇", name: "50 Fasts", xp: 500, target: 50, value: countCompletedFasts,
+        description: "Complete 50 fasting sessions." },
+      { id: "fast-hours-250", category: "FASTING", icon: "🕰️", name: "250 Hours", xp: 300, target: 250, value: totalFastedHours,
+        description: "Reach 250 hours in total across your completed fasts." }
+    ].map(b => Object.assign(b, {
+      progress(state) { return { current: Math.min(Math.floor(b.value(state)), b.target), target: b.target }; },
+      unlocked(state) { return b.value(state) >= b.target; }
+    }))
   ];
 
   /* =========================================================
@@ -373,6 +416,71 @@ const Achievements = (() => {
     return Math.max(0, ...list.map(s => s.actualHours || 0), 0);
   }
 
+  function totalFastedHours(state) {
+    return (state.fasting?.sessions || []).filter(s => s.completed)
+      .reduce((sum, s) => sum + (s.actualHours || 0), 0);
+  }
+
+  /* Most days with a completed fast inside one Monday to Sunday week */
+  function mostFastDaysInWeek(state) {
+    const weeks = {};
+    (state.fasting?.sessions || []).filter(s => s.completed && s.date).forEach(s => {
+      const key = Storage.periodKeyForDate("week", dateFromKey(s.date));
+      (weeks[key] = weeks[key] || new Set()).add(s.date);
+    });
+    return Math.max(0, ...Object.values(weeks).map(d => d.size));
+  }
+
+  function bestStreak(state) { return Math.max(state.streak.current, state.streak.best); }
+  function currentLevel(state) { return XP.levelInfo(state.xp?.total || 0).level; }
+
+  function dateFromKey(key) {
+    const [y, m, d] = key.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  }
+
+  /* Ids of the activities finished on one day */
+  function doneOn(state, dateKey) {
+    const day = state.dailyLog[dateKey] || {};
+    return Object.keys(day).filter(id => {
+      const src = Storage.getActivitySnapshot(state, id, dateKey) || state.activities.find(a => a.id === id);
+      return day[id] >= (src?.targetValue || 1);
+    });
+  }
+  function mostDoneInOneDay(state) {
+    return Math.max(0, ...Object.keys(state.dailyLog || {}).map(k => doneOn(state, k).length));
+  }
+  function differentActivitiesDone(state) {
+    return new Set(Object.keys(state.dailyLog || {}).flatMap(k => doneOn(state, k))).size;
+  }
+
+  function totalTimedHours(state) {
+    let hours = 0;
+    for (const key of Object.keys(state.dailyLog || {})) {
+      const day = state.dailyLog[key];
+      for (const id of Object.keys(day)) {
+        const src = Storage.getActivitySnapshot(state, id, key) || state.activities.find(a => a.id === id);
+        if (src?.trackingType !== "duration") continue;
+        hours += (day[id] || 0) / (src.targetUnit === "hours" ? 1 : 60);
+      }
+    }
+    return hours;
+  }
+
+  /* 0 to 2: finished days in the best weekend */
+  function bestWeekend(state) {
+    let best = 0;
+    for (const key of Object.keys(state.dailyLog || {})) {
+      const date = dateFromKey(key);
+      if (!isPerfectDay(state, key)) continue;
+      if (date.getDay() === 0) best = Math.max(best, 1);
+      if (date.getDay() !== 6) continue;
+      const sunday = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+      best = Math.max(best, isPerfectDay(state, Storage.todayKey(sunday)) ? 2 : 1);
+    }
+    return best;
+  }
+
   /* =========================================================
      Public API — check + evaluate
      ========================================================= */
@@ -459,6 +567,27 @@ const Achievements = (() => {
     backdrop.addEventListener("click", e => { if (e.target === backdrop) close(); });
   }
 
+  /* Several at once (after an update or an import): one popup, not a queue */
+  function showUnlockSummary(badges) {
+    const host = document.getElementById("achievement-host");
+    if (!host) return;
+    const xp = badges.reduce((sum, b) => sum + (b.xp || 0), 0);
+    host.innerHTML = `
+      <div class="achv-backdrop">
+        <div class="achv-card">
+          <div class="achv-badge">🏆</div>
+          <div class="achv-title">${badges.length} achievements unlocked</div>
+          <ul class="achv-list">${badges.map(b => `<li><span aria-hidden="true">${b.icon}</span> ${escapeHtml(b.name)}</li>`).join("")}</ul>
+          ${xp ? `<div class="achv-xp">+${xp} XP</div>` : ""}
+          <button class="btn btn-primary" data-close>Continue</button>
+        </div>
+      </div>`;
+    const backdrop = host.firstElementChild;
+    backdrop.addEventListener("click", e => {
+      if (e.target === backdrop || e.target.closest("[data-close]")) host.innerHTML = "";
+    });
+  }
+
   function escapeHtml(str = "") {
     return String(str).replace(/[&<>"']/g, c => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -471,6 +600,7 @@ const Achievements = (() => {
     status,
     byCategory,
     all,
-    showUnlockPopup
+    showUnlockPopup,
+    showUnlockSummary
   };
 })();

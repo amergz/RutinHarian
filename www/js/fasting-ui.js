@@ -32,15 +32,60 @@ const FastingUI = (() => {
                    ' A ' + ARC.r + ' ' + ARC.r + ' 0 0 1 ' +
                    ARC.endX + ' ' + ARC.endY;
 
+  /* Small box or full details. Starts small. */
+  const MIN_KEY = "routineFast.fastingMinimized";
+  let minimized = localStorage.getItem(MIN_KEY) !== "0";
+
   function init(els_) { Object.assign(els, els_); }
+
+  function setMinimized(on) {
+    minimized = on;
+    localStorage.setItem(MIN_KEY, on ? "1" : "0");
+    render(Storage.loadState());
+    if (!on && typeof FastingGraph !== "undefined") FastingGraph.refresh();
+    const next = on ? els.mini.querySelector("[data-fmini]") : els.toggle;
+    if (next) next.focus({ preventScroll: true });
+  }
 
   function render(state) {
     const active = Fasting.isFasting(state);
-    els.idle.hidden   = active;
-    els.active.hidden = !active;
-    if (active) renderActive(state);
-    else        stopTick();
+    els.idle.hidden   = minimized || active;
+    els.active.hidden = minimized || !active;
+    els.graph.hidden  = minimized;
+    els.toggle.hidden = minimized;
+    els.mini.hidden   = !minimized;
+    els.mini.innerHTML = minimized ? miniHtml(state) : "";
+    if (!active) { stopTick(); els.active.innerHTML = ""; }
+    else if (minimized) { els.active.innerHTML = ""; startTick(state); }
+    else renderActive(state);
     if (els.history) { els.history.hidden = true; els.history.innerHTML = ""; }
+  }
+
+  /* ---------- Small box: ring, plan and time, tap for details ---------- */
+  function miniSub(status) {
+    return status.complete
+      ? "Target reached, " + Fasting.formatHMS(status.elapsedMs) + " fasted"
+      : Fasting.formatHMS(status.elapsedMs) + ", ends " + formatTimeByHourFormat(status.targetTs);
+  }
+  function miniHtml(state) {
+    const status = Fasting.computeStatus(state);
+    const last = state.fasting.sessions[state.fasting.sessions.length - 1];
+    const lead = status
+      ? '<span class="fmini-ring"><svg class="ring" viewBox="0 0 36 36" aria-hidden="true">' +
+        '<circle class="ring-base" cx="18" cy="18" r="15.5"/>' +
+        '<circle class="ring-arc" data-mini-arc cx="18" cy="18" r="15.5" pathLength="100" transform="rotate(-90 18 18)"' +
+        ' stroke-dasharray="' + status.percent + ' 100"/></svg>' +
+        '<span class="fmini-pct" data-mini-pct>' + status.percent + '%</span></span>'
+      : '<span class="fmini-icon" aria-hidden="true">⏳</span>';
+    return '<button type="button" class="fmini-bar" data-fmini="open" aria-expanded="false">' + lead +
+      '<span class="fmini-text"><span class="fmini-title">' +
+        (status ? escapeHtml(status.plan) + " fast" : "Ready to fast?") + '</span>' +
+      '<span class="fmini-sub" data-mini-sub>' +
+        (status ? miniSub(status) : last ? "Last fast " + formatShort(last.actualHours) : "No fasts yet") +
+      '</span></span><span class="sr-only">Show details</span>' +
+      '<svg class="fmini-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"' +
+      ' stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>' +
+      (status ? "" : '<button type="button" class="btn btn-primary fmini-start" data-fmini="start">Start</button>');
   }
 
   /* ---------- Gradient stops ---------- */
@@ -311,6 +356,13 @@ const FastingUI = (() => {
       if (time) time.textContent = currentTimeString(status);
       if (pct)  { pct.textContent = currentPercent(status) + "%"; pct.style.color = col; }
       if (rem)  rem.textContent = Fasting.formatDuration(status.remainMs) + " remaining";
+
+      const arc = els.mini.querySelector("[data-mini-arc]");
+      if (arc) {
+        arc.setAttribute("stroke-dasharray", status.percent + " 100");
+        els.mini.querySelector("[data-mini-pct]").textContent = status.percent + "%";
+        els.mini.querySelector("[data-mini-sub]").textContent = miniSub(status);
+      }
 
       maybeShowMilestone(state, status);
     }, 1000);
@@ -688,7 +740,7 @@ const FastingUI = (() => {
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   }
 
-  return { init, render, openPlanPicker };
+  return { init, render, openPlanPicker, setMinimized };
 })();
 
 window.FastingUI = FastingUI;  /* expose for window.FastingUI checks in other modules */

@@ -36,6 +36,7 @@ const Profile = (() => {
     ].join("");
 
     wireEvents(state);
+    if (typeof Updates !== "undefined") Updates.render();
   }
 
   /* =========================================================
@@ -460,10 +461,15 @@ const Profile = (() => {
       id: "about",
       icon: "ℹ️",
       title: "About",
-      summary: "Version 1 · Schema v" + schema,
+      summary: typeof Updates !== "undefined" ? Updates.versionText() : "",
       body: [
         '<div class="setting-row">',
-        '  <div class="setting-row-label"><span>Rutin Harian</span><span>Version 1 (Android Build)</span></div>',
+        '  <div class="setting-row-label"><span>Rutin Harian</span><span>' +
+          (typeof Updates !== "undefined" ? Updates.versionText() : "") + '</span></div>',
+        '</div>',
+        '<div class="setting-row">',
+        '  <div class="setting-row-label"><span>Updates</span><span data-update-status aria-live="polite"></span></div>',
+        '  <button class="btn btn-ghost" style="flex:0 0 auto;min-width:80px" data-update-btn hidden>Check now</button>',
         '</div>',
         '<div class="setting-row">',
         '  <div class="setting-row-label"><span>Data Schema</span><span>Version ' + schema + '</span></div>',

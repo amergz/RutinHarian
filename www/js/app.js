@@ -42,6 +42,8 @@
     fastingActive: document.getElementById("fasting-active"),
     fastingHistory:document.getElementById("fasting-history"),
     fastingGraph:  document.getElementById("fasting-graph-wrap"),
+    fastingMini:   document.getElementById("fasting-mini"),
+    fastingToggle: document.getElementById("fasting-toggle"),
     openFastingBtn:document.getElementById("open-fasting-btn"),
     calendar: {
       prev:        document.getElementById("cal-prev"),
@@ -237,7 +239,8 @@
     const activity = Activities.getById(state, card.dataset.id);
     if (!activity) { refresh(); return; }
 
-    if (btn.dataset.day) tapDay(activity, btn.dataset.day);    else if (btn.dataset.action === "reactivate") {
+    if (btn.dataset.day) tapDay(activity, btn.dataset.day);
+    else if (btn.dataset.action === "reactivate") {
       resumeActivity(activity.id);
     }
     else if (btn.dataset.action === "menu") openActivityMenu(activity);
@@ -465,7 +468,10 @@
     FastingUI.init({
       idle:     els.fastingIdle,
       active:   els.fastingActive,
-      history:  els.fastingHistory
+      history:  els.fastingHistory,
+      mini:     els.fastingMini,
+      toggle:   els.fastingToggle,
+      graph:    els.fastingGraph
     });
     FastingUI.render(state);
     if (typeof FastingGraph !== "undefined" && els.fastingGraph) {
@@ -477,6 +483,14 @@
       if (typeof FastingUI !== "undefined") FastingUI.openPlanPicker(state, false);
     });
   }
+
+  els.fastingToggle.addEventListener("click", function () { FastingUI.setMinimized(true); });
+  els.fastingMini.addEventListener("click", function (e) {
+    const b = e.target.closest("[data-fmini]");
+    if (!b) return;
+    if (b.dataset.fmini === "start") FastingUI.openPlanPicker(state, false);
+    else FastingUI.setMinimized(false);
+  });
 
   /* ---------- Reminder sync ---------- */
   function syncActivityReminder(state, activity) {
@@ -509,8 +523,8 @@
   }
   function showNextAchievement() {
     if (!achvQueue.length) return;
-    const badge = achvQueue.shift();
-    Achievements.showUnlockPopup(badge);
+    if (achvQueue.length > 2) Achievements.showUnlockSummary(achvQueue.splice(0));
+    else Achievements.showUnlockPopup(achvQueue.shift());
     const host = document.getElementById("achievement-host");
     if (!host) return;
     const observer = new MutationObserver(function () {
@@ -669,6 +683,8 @@
       try { Tips.init(document.getElementById("tips-card")); }
       catch (e) { console.error("[app] Tips.init failed:", e); }
     }
+
+    if (typeof Updates !== "undefined") Updates.init(document.getElementById("update-card"));
 
     switchTab("today");
     startActivityTick();

@@ -924,12 +924,13 @@ const Progress = (() => {
 
     if (cats) {
       cats.querySelectorAll("[data-cat]").forEach(chip => {
-        chip.addEventListener("click", () => {
+        /* onclick, not addEventListener: this runs again on every tap */
+        chip.onclick = () => {
           badgeCategory = chip.dataset.cat;
           cats.querySelectorAll("[data-cat]").forEach(c =>
             c.classList.toggle("active", c === chip));
           renderBadgeGrid(state);
-        });
+        };
       });
     }
   }
