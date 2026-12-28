@@ -55,6 +55,29 @@ h1.app-title, .page-header h1 {
   font-family: var(--font-title); font-weight: 700; letter-spacing: 0;
   text-transform: none; color: var(--text); line-height: 1.15;
 }
+/* The title carries the two brand colours. On opening Today each word rises
+   once and the colour passes across it; then it rests. */
+h1.app-title span {
+  display: inline-block;
+  background: linear-gradient(100deg, var(--accent), var(--accent-2) 50%, var(--accent)) 100% 0 / 220% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: title-rise .5s cubic-bezier(.22,1,.36,1) both, title-tone 2.2s .15s ease-out both;
+}
+h1.app-title span + span { animation-delay: .12s, .3s; }
+@keyframes title-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes title-tone { from { background-position: 0 0; } }
+@media (forced-colors: active) { h1.app-title span { color: CanvasText; } }
+
+/* ---------- New version ---------- */
+.update-card {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; padding: 12px 12px 12px 18px;
+  background: var(--bg-1); border: 1px solid var(--accent); border-radius: 16px;
+}
+.update-text { flex: 1 1 150px; font-size: 14px; }
+.update-text strong { display: block; font-weight: 600; }
+.update-text span { color: var(--text-2); }
+.update-card .btn { flex: 0 0 auto; min-height: 44px; padding: 10px 14px; }
+
 .app-greeting { font-size: 14px; font-weight: 400; letter-spacing: .1px; color: var(--text-2); margin-top: 2px; }
 
 .fab-add {
@@ -254,6 +277,34 @@ body.light .month-day.done .month-num { color: #fff; }
 .habit.paused .habit-icon { filter: grayscale(1); opacity: .6; }
 .habit.paused .activity-name { color: var(--text-2); }
 .habit.paused .habit-top .btn { flex: 0 0 auto; padding: 10px 14px; }
+
+/* ---------- Fasting, small box ---------- */
+.fasting-mini {
+  display: flex; align-items: center; padding-right: 12px; margin: 0;
+  background: var(--bg-1); border: 1px solid var(--border); border-radius: 18px;
+}
+.fmini-bar {
+  flex: 1; min-width: 0; min-height: 68px; padding: 10px 6px 10px 14px; border-radius: 18px;
+  display: flex; align-items: center; gap: 12px; text-align: left;
+}
+.fmini-bar:focus-visible { outline-offset: -3px; }
+.fmini-bar:hover .fmini-chevron { color: var(--text); }
+.fmini-icon { width: 46px; height: 46px; flex: 0 0 46px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; background: var(--well); }
+.fmini-ring { position: relative; width: 48px; height: 48px; flex: 0 0 48px; }
+.fmini-ring .ring { width: 48px; height: 48px; }
+.fmini-ring .ring-base { stroke: rgba(var(--tone-rgb),.24); }
+.fmini-pct { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fmini-text { flex: 1; min-width: 0; }
+.fmini-title, .fmini-sub { display: block; overflow-wrap: anywhere; }
+.fmini-title { font-weight: 600; }
+.fmini-sub { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.fmini-chevron { flex: 0 0 18px; color: var(--text-2); }
+.fmini-start { flex: 0 0 auto; min-height: 44px; padding: 10px 16px; }
+.section-toggle { min-height: 44px; padding: 8px 14px; border-radius: 14px; font-size: 14px; font-weight: 500; letter-spacing: 0; }
+
+/* Lets the category row scroll instead of pushing the badges off screen */
+.prog-section-body { grid-template-columns: minmax(0, 1fr); }
+.achv-list { list-style: none; margin: 14px 0 4px; max-height: 34vh; overflow-y: auto; text-align: left; font-size: 15px; line-height: 1.9; }
 
 /* ---------- Section and small labels: sentence case, readable size ---------- */
 .section-title {
