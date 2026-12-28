@@ -76,6 +76,7 @@ h1.app-title span + span { animation-delay: .12s, .3s; }
 .update-text { flex: 1 1 150px; font-size: 14px; }
 .update-text strong { display: block; font-weight: 600; }
 .update-text span { color: var(--text-2); }
+.update-steps { margin: 12px 0; padding: 12px 14px 12px 34px; background: var(--well); border-radius: 14px; font-size: 15px; line-height: 1.7; }
 .update-card .btn { flex: 0 0 auto; min-height: 44px; padding: 10px 14px; }
 
 .app-greeting { font-size: 14px; font-weight: 400; letter-spacing: .1px; color: var(--text-2); margin-top: 2px; }
