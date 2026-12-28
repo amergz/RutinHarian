@@ -3,7 +3,8 @@
 
    GitHub Actions publishes every build as a release tagged
    "build-<number>", and that number is the APK's versionCode.
-   The app compares it with its own and offers the download.
+   The app compares it with its own and offers the download:
+   a popup each time the app is opened, and a card on Today.
    Android itself asks before installing; data is kept.
    Does nothing in a normal browser.
    ========================================================= */
@@ -15,13 +16,13 @@ const Updates = (() => {
   const API_URL   = "https://api.github.com/repos/" + REPO + "/releases/latest";
   const APK_URL   = "https://github.com/" + REPO + "/releases/download/";
   const CACHE_KEY = "routineFast.update";
-  const LATER_KEY = "routineFast.updateLater";
   const MAX_AGE_MS = 6 * 60 * 60 * 1000;
   const TIMEOUT_MS = 12000;
 
   let card = null;
   let build = 0;          /* installed versionCode, 0 when not in the app */
   let state = "idle";     /* idle | checking | error */
+  let promptedFor = 0;    /* build already offered since the app was opened */
 
   function isNative() { return typeof Native !== "undefined" && Native.isNative; }
 
@@ -42,7 +43,35 @@ const Updates = (() => {
       build = parseInt(info.build, 10) || 0;
     } catch (e) { console.warn("[updates] version unknown", e); }
     render();
-    check(false);
+    prompt();        /* known from last time, so it also shows offline */
+    check(true);
+  }
+
+  /* Waits for any other dialog to close, so nothing the user is doing is lost */
+  function prompt() {
+    const n = available();
+    if (!n || n === promptedFor) return;
+    if (document.querySelector("#sheet-host > *, #achievement-host > *, #fasting-setup-host > *, #notification-host > *, .modal-root.open")) {
+      setTimeout(prompt, 2000);
+      return;
+    }
+    promptedFor = n;
+    Sheet.open({
+      title: "New version ready",
+      body: [
+        '<p class="confirm-text">Build ' + n + ' is out. You have build ' + build + '.</p>',
+        '<ol class="update-steps">',
+        '  <li>Tap <strong>Update now</strong> to download it.</li>',
+        '  <li>Open the downloaded file.</li>',
+        '  <li>Tap <strong>Update</strong> or <strong>Install</strong> when Android asks.</li>',
+        '</ol>',
+        '<p class="confirm-text">Your activities and history stay on this phone.</p>'
+      ].join(""),
+      actions: [
+        { label: "Later", kind: "ghost" },
+        { label: "Update now", kind: "primary", onClick: download }
+      ]
+    });
   }
 
   async function check(force) {
@@ -67,6 +96,7 @@ const Updates = (() => {
     }
     clearTimeout(timer);
     render();
+    prompt();
   }
 
   /* Leaves the app for the phone's browser, which downloads the APK */
@@ -89,14 +119,12 @@ const Updates = (() => {
   function render() {
     const n = available();
     if (card) {
-      const show = n && localStorage.getItem(LATER_KEY) !== String(n);
-      card.hidden = !show;
-      card.innerHTML = !show ? "" : [
+      card.hidden = !n;
+      card.innerHTML = !n ? "" : [
         '<div class="update-text">',
         '  <strong>New version ready</strong>',
         '  <span>Build ' + n + '. Your data stays on this phone.</span>',
         '</div>',
-        '<button class="btn btn-ghost" data-update="later">Later</button>',
         '<button class="btn btn-primary" data-update="download">Update</button>'
       ].join("");
     }
@@ -117,10 +145,6 @@ const Updates = (() => {
     if (!b) return;
     if (b.dataset.update === "download") download();
     else if (b.dataset.update === "check") check(true);
-    else if (b.dataset.update === "later") {
-      localStorage.setItem(LATER_KEY, String(available()));
-      render();
-    }
   });
 
   return { init, check, render, versionText, statusText };
